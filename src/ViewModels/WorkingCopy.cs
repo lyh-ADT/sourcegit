@@ -304,7 +304,7 @@ namespace SourceGit.ViewModels
             string name;
             do
             {
-                name = App.Text("WorkingCopy.Changelist.NewName", index++);
+                name = NewChangelistName(index++);
             }
             while (Changelists.FirstOrDefault(x => x.Name.Equals(name, StringComparison.Ordinal)) != null);
 
@@ -701,67 +701,20 @@ namespace SourceGit.ViewModels
 
         private async Task<bool> CommitSelectedAsync(List<Models.Change> selected, CommandLog log)
         {
-            var paths = new List<string>();
-            foreach (var change in selected)
-            {
-                if (!paths.Contains(change.Path))
-                    paths.Add(change.Path);
-                if (!string.IsNullOrEmpty(change.OriginalPath) && !paths.Contains(change.OriginalPath))
-                    paths.Add(change.OriginalPath);
-            }
+            var succ = await Commands.ChangelistCommit.CommitAsync(
+                _repo.FullPath,
+                selected,
+                _commitMessage,
+                EnableSignOff,
+                NoVerifyOnCommit,
+                _useAmend,
+                _resetAuthor,
+                log);
 
-            var indexFile = Path.Combine(Path.GetTempPath(), $"sourcegit-index-{Guid.NewGuid():N}");
-            var pathSpecFile = string.Empty;
-            const string INDEX_ENV = "GIT_INDEX_FILE";
+            if (succ)
+                RemoveCommittedPaths(Commands.ChangelistCommit.GetPaths(selected));
 
-            try
-            {
-                var head = await new Commands.QuerySingleCommit(_repo.FullPath, "HEAD").GetResultAsync();
-
-                var readTree = new Commands.ReadTree(_repo.FullPath, head == null);
-                readTree.EnvironmentVariables[INDEX_ENV] = indexFile;
-                if (!await readTree.Use(log).ExecAsync())
-                    return false;
-
-                if (paths.Count > 0)
-                {
-                    pathSpecFile = Path.GetTempFileName();
-                    await File.WriteAllLinesAsync(pathSpecFile, paths);
-
-                    var add = new Commands.Add(_repo.FullPath, pathSpecFile);
-                    add.EnvironmentVariables[INDEX_ENV] = indexFile;
-                    if (!await add.Use(log).ExecAsync())
-                        return false;
-                }
-
-                var commit = new Commands.Commit(_repo.FullPath, _commitMessage, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor);
-                commit.EnvironmentVariables[INDEX_ENV] = indexFile;
-                var succ = await commit.Use(log).RunAsync();
-                if (!succ)
-                    return false;
-
-                // The real index was intentionally left untouched during the commit. Only
-                // update the committed paths so that unrelated staged/unstaged changes stay
-                // exactly as they were.
-                if (paths.Count > 0)
-                {
-                    var resetSpecFile = Path.GetTempFileName();
-                    await File.WriteAllLinesAsync(resetSpecFile, paths);
-                    await new Commands.Reset(_repo.FullPath, resetSpecFile).Use(log).ExecAsync();
-                    File.Delete(resetSpecFile);
-                }
-
-                RemoveCommittedPaths(paths);
-                return true;
-            }
-            finally
-            {
-                if (!string.IsNullOrEmpty(pathSpecFile) && File.Exists(pathSpecFile))
-                    File.Delete(pathSpecFile);
-
-                if (File.Exists(indexFile))
-                    File.Delete(indexFile);
-            }
+            return succ;
         }
 
         private void RemoveCommittedPaths(List<string> paths)
@@ -971,7 +924,7 @@ namespace SourceGit.ViewModels
                 Changelists.Add(new Models.Changelist()
                 {
                     Id = Guid.NewGuid().ToString("N"),
-                    Name = App.Text("WorkingCopy.Changelist.DefaultName"),
+                    Name = DefaultChangelistName,
                 });
                 dirty = true;
             }
@@ -1020,7 +973,7 @@ namespace SourceGit.ViewModels
             if (string.IsNullOrWhiteSpace(cl.Name))
             {
                 if (fix)
-                    cl.Name = App.Text("WorkingCopy.Changelist.DefaultName");
+                    cl.Name = DefaultChangelistName;
                 changed = true;
             }
 
@@ -1032,6 +985,21 @@ namespace SourceGit.ViewModels
             _repo.UIStates.Changelists = new List<Models.Changelist>(Changelists);
             _repo.UIStates.ActiveChangelistId = _activeChangelist?.Id ?? string.Empty;
             _repo.UIStates.Save();
+        }
+
+        private static string DefaultChangelistName
+        {
+            get
+            {
+                var name = App.Text("WorkingCopy.Changelist.DefaultName");
+                return string.IsNullOrWhiteSpace(name) || name.StartsWith("Text.", StringComparison.Ordinal) ? "Changes" : name;
+            }
+        }
+
+        private static string NewChangelistName(int index)
+        {
+            var name = App.Text("WorkingCopy.Changelist.NewName", index);
+            return string.IsNullOrWhiteSpace(name) || name.StartsWith("Text.", StringComparison.Ordinal) ? $"Changelist {index}" : name;
         }
 
         private bool IsChanged(List<Models.Change> old, List<Models.Change> cur)

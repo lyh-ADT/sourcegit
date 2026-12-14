@@ -19,6 +19,14 @@ The commit path uses a temporary Git index (`GIT_INDEX_FILE`), so hooks, signing
 
 The build commands and license (MIT) are unchanged from upstream.
 
+Automated tests for the fork's changelist/checkbox behavior live in `tests/SourceGit.Tests`:
+
+```sh
+dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj
+```
+
+They cover combining staged/unstaged statuses, changelist assignment/move/rename/delete/persistence, checkbox selection, committing only selected files through a temporary index while preserving unrelated staged changes, root commits, rename commits, and discard behavior. GitHub Actions runs them on pushes to `master`/`develop` and on pull requests (`.github/workflows/tests.yml`).
+
 ## Screenshots
 
 * Dark Theme
