@@ -25,7 +25,7 @@ Automated tests for the fork's changelist/checkbox behavior live in `tests/Sourc
 dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj
 ```
 
-They cover combining staged/unstaged statuses, changelist assignment/move/rename/delete/persistence, checkbox selection, committing only selected files through a temporary index while preserving unrelated staged changes, root commits, rename commits, and discard behavior. GitHub Actions runs them on pushes to `master`/`develop` and on pull requests (`.github/workflows/tests.yml`).
+They cover combining staged/unstaged statuses, changelist assignment/move/rename/delete/persistence, checkbox selection, committing only selected files through a temporary index while preserving unrelated staged changes, root commits, rename commits, and discard behavior. Avalonia Headless UI tests additionally render the real local-changes view and verify checkbox rendering/two-way binding, creating/removing/renaming/switching changelists, new files appearing in the active changelist, and checkbox rendering in list and tree view modes. GitHub Actions runs them on pushes to `master`/`develop` and on pull requests (`.github/workflows/tests.yml`).
 
 ## Screenshots
 
