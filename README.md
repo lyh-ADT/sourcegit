@@ -27,6 +27,14 @@ dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj
 
 They cover combining staged/unstaged statuses, changelist assignment/move/rename/delete/persistence, checkbox selection, committing only selected files through a temporary index while preserving unrelated staged changes, root commits, rename commits, and discard behavior. Avalonia Headless UI tests additionally render the real local-changes view and verify checkbox rendering/two-way binding, creating/removing/renaming/switching changelists, new files appearing in the active changelist, and checkbox rendering in list and tree view modes. GitHub Actions runs them on pushes to `master`/`develop` and on pull requests (`.github/workflows/tests.yml`).
 
+### Safety and rollback
+
+- **Commits** are created with normal `git commit` (temporary index for the selected files), so `reset`, `revert`, `reflog` and SourceGit's existing history operations all work as usual. Unchecked files, including staged ones, are not modified.
+- **Smart checkout** stashes before switching and reapplies afterwards. If the checkout itself fails, the stash is applied back automatically (`SmartCheckout`); if reapplying the stash conflicts, the stash entry is kept and the conflicts are shown in the normal conflict UI.
+- **Changelists** are metadata in `.git/sourcegit.uistates`, written atomically. Deleting a changelist only moves its files to another changelist; it never deletes working-tree data.
+- **Discard is intentionally not undoable** (as in upstream SourceGit): discarded tracked changes and deleted untracked files cannot be recovered from Git afterwards. Commit, stash or backup before discarding.
+- **Mark Resolved** stages the resolved file, like the other conflict actions; verify the resolution before continuing the operation.
+
 ## Screenshots
 
 * Dark Theme

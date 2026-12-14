@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 
@@ -166,7 +166,6 @@ namespace SourceGit.ViewModels
             bool succ;
             if (CheckoutAfterCreated && !_repo.IsBare)
             {
-                var needPopStash = false;
                 if (DealWithLocalChanges == Models.DealWithLocalChanges.DoNothing)
                 {
                     succ = await new Commands.Checkout(_repo.FullPath)
@@ -175,25 +174,12 @@ namespace SourceGit.ViewModels
                 }
                 else if (DealWithLocalChanges == Models.DealWithLocalChanges.StashAndReapply)
                 {
-                    var changes = await new Commands.CountLocalChanges(_repo.FullPath, false).GetResultAsync();
-                    if (changes > 0)
-                    {
-                        succ = await new Commands.Stash(_repo.FullPath)
-                            .Use(log)
-                            .PushAsync("CREATE_BRANCH_AUTO_STASH", false);
-                        if (!succ)
-                        {
-                            log.Complete();
-                            _repo.MarkWorkingCopyDirtyManually();
-                            return false;
-                        }
-
-                        needPopStash = true;
-                    }
-
-                    succ = await new Commands.Checkout(_repo.FullPath)
-                        .Use(log)
-                        .BranchAsync(_name, _baseOnRevision, false, _allowOverwrite);
+                    succ = await Commands.SmartCheckout.RunAsync(
+                        _repo.FullPath,
+                        "CREATE_BRANCH_AUTO_STASH",
+                        () => new Commands.Checkout(_repo.FullPath).Use(log).BranchAsync(_name, _baseOnRevision, false, _allowOverwrite),
+                        () => _repo.AutoUpdateSubmodulesAsync(log),
+                        log);
                 }
                 else
                 {
@@ -204,12 +190,8 @@ namespace SourceGit.ViewModels
 
                 if (succ)
                 {
-                    await _repo.AutoUpdateSubmodulesAsync(log);
-
-                    if (needPopStash)
-                        await new Commands.Stash(_repo.FullPath)
-                            .Use(log)
-                            .PopAsync("stash@{0}");
+                    if (DealWithLocalChanges != Models.DealWithLocalChanges.StashAndReapply)
+                        await _repo.AutoUpdateSubmodulesAsync(log);
                 }
             }
             else

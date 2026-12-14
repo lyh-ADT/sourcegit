@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels
 {
@@ -52,7 +52,6 @@ namespace SourceGit.ViewModels
             }
 
             var succ = false;
-            var needPopStash = false;
 
             if (DealWithLocalChanges == Models.DealWithLocalChanges.DoNothing)
             {
@@ -62,25 +61,12 @@ namespace SourceGit.ViewModels
             }
             else if (DealWithLocalChanges == Models.DealWithLocalChanges.StashAndReapply)
             {
-                var changes = await new Commands.CountLocalChanges(_repo.FullPath, false).GetResultAsync();
-                if (changes > 0)
-                {
-                    succ = await new Commands.Stash(_repo.FullPath)
-                        .Use(log)
-                        .PushAsync("CHECKOUT_AUTO_STASH", false);
-                    if (!succ)
-                    {
-                        log.Complete();
-                        _repo.MarkWorkingCopyDirtyManually();
-                        return false;
-                    }
-
-                    needPopStash = true;
-                }
-
-                succ = await new Commands.Checkout(_repo.FullPath)
-                    .Use(log)
-                    .BranchAsync(branchName, false);
+                succ = await Commands.SmartCheckout.RunAsync(
+                    _repo.FullPath,
+                    "CHECKOUT_AUTO_STASH",
+                    () => new Commands.Checkout(_repo.FullPath).Use(log).BranchAsync(branchName, false),
+                    () => _repo.AutoUpdateSubmodulesAsync(log),
+                    log);
             }
             else
             {
@@ -91,12 +77,8 @@ namespace SourceGit.ViewModels
 
             if (succ)
             {
-                await _repo.AutoUpdateSubmodulesAsync(log);
-
-                if (needPopStash)
-                    await new Commands.Stash(_repo.FullPath)
-                        .Use(log)
-                        .PopAsync("stash@{0}");
+                if (DealWithLocalChanges != Models.DealWithLocalChanges.StashAndReapply)
+                    await _repo.AutoUpdateSubmodulesAsync(log);
 
                 _repo.RefreshAfterCheckoutBranch(_branch);
             }
