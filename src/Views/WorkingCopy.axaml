@@ -149,7 +149,7 @@
       <!-- Changes in the active changelist -->
       <Grid Grid.Row="3" RowDefinitions="28,*">
         <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Brush.Border0}">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto,Auto">
             <Path Grid.Column="0" Margin="8,0,0,0" Width="14" Height="14" Fill="{DynamicResource Brush.FG2}" Data="{StaticResource Icons.Changes}"/>
             <TextBlock Grid.Column="1" Foreground="{DynamicResource Brush.FG2}" FontWeight="Bold" Margin="4,0,0,0">
               <Run Text="{DynamicResource Text.WorkingCopy.Changes}"/>
@@ -178,6 +178,16 @@
                     ToolTip.Tip="{DynamicResource Text.WorkingCopy.Conflicts.OpenExternalMergeToolAllConflicts}"
                     Click="OnOpenExternalMergeToolAllConflicts">
               <Path Width="14" Height="14" Data="{StaticResource Icons.Conflict}"/>
+            </Button>
+            <Button Grid.Column="7"
+                    x:Name="UndoResolvedButton"
+                    Classes="icon_button"
+                    Width="26" Height="14"
+                    Padding="0"
+                    IsVisible="{Binding CanUndoMarkResolved}"
+                    ToolTip.Tip="{DynamicResource Text.WorkingCopy.UndoMarkResolved}"
+                    Click="OnUndoMarkResolved">
+              <Path Width="14" Height="14" Data="{StaticResource Icons.Undo}"/>
             </Button>
           </Grid>
         </Border>

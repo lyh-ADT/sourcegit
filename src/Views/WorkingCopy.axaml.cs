@@ -142,6 +142,14 @@ namespace SourceGit.Views
                 vm.PersistChangelists();
         }
 
+        private async void OnUndoMarkResolved(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.WorkingCopy vm)
+                await vm.UndoMarkResolvedAsync();
+
+            e.Handled = true;
+        }
+
         private static void ToggleCheckedState(ViewModels.ChangeSelection selection)
         {
             foreach (var change in selection.Changes)

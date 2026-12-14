@@ -11,6 +11,8 @@ internal sealed class TestRepo : IDisposable
 
     public string Path { get; }
 
+    public string GitDir => System.IO.Path.Combine(Path, ".git");
+
     public TestRepo()
     {
         EnsureGitExecutable();

@@ -19,6 +19,8 @@ namespace SourceGit.ViewModels
 
         public bool CanRemoveChangelist => Changelists.Count > 1;
 
+        public bool CanUndoMarkResolved => _resolvedSnapshots.Count > 0;
+
         public Models.Changelist ActiveChangelist
         {
             get => _activeChangelist;
@@ -226,6 +228,14 @@ namespace SourceGit.ViewModels
 
             var activeId = states.ActiveChangelistId;
             _activeChangelist = Changelists.FirstOrDefault(x => x.Id.Equals(activeId, StringComparison.Ordinal)) ?? Changelists[0];
+
+            foreach (var snapshot in Commands.ConflictSnapshots.LoadAll(_repo.GitDir).OrderByDescending(x => x.CreatedAt, StringComparer.Ordinal))
+            {
+                if (_resolvedSnapshots.ContainsKey(snapshot.Path))
+                    Commands.ConflictSnapshots.Delete(_repo.GitDir, snapshot);
+                else
+                    _resolvedSnapshots[snapshot.Path] = snapshot;
+            }
         }
 
         public void SetData(List<Models.Change> changes)
@@ -513,12 +523,83 @@ namespace SourceGit.ViewModels
 
             using var lockWatcher = _repo.LockWatcher();
             var log = _repo.CreateLog("Mark Resolved");
+
+            var snapshots = new List<Models.ConflictSnapshot>();
+            foreach (var path in paths)
+            {
+                var snapshot = await Commands.ConflictSnapshots.CaptureAsync(_repo.FullPath, path, log);
+                if (snapshot == null)
+                {
+                    _repo.SendNotification($"Failed to snapshot the conflict state for '{path}'. Nothing was marked as resolved.", true);
+                    log.Complete();
+                    return;
+                }
+
+                snapshots.Add(snapshot);
+            }
+
             var pathSpecFile = Path.GetTempFileName();
             await File.WriteAllLinesAsync(pathSpecFile, paths);
-            await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
+            var succ = await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
             File.Delete(pathSpecFile);
             log.Complete();
+
+            if (!succ)
+                return;
+
+            foreach (var snapshot in snapshots)
+            {
+                if (_resolvedSnapshots.TryGetValue(snapshot.Path, out var oldSnapshot))
+                    Commands.ConflictSnapshots.Delete(_repo.GitDir, oldSnapshot);
+
+                Commands.ConflictSnapshots.Save(_repo.GitDir, snapshot);
+                _resolvedSnapshots[snapshot.Path] = snapshot;
+            }
+
+            OnPropertyChanged(nameof(CanUndoMarkResolved));
+            _repo.SendNotification("Marked as resolved. Use the Undo button in the Local Changes toolbar to restore the conflict state.");
             _repo.MarkWorkingCopyDirtyManually();
+        }
+
+        public async Task UndoMarkResolvedAsync()
+        {
+            if (_resolvedSnapshots.Count == 0)
+                return;
+
+            using var lockWatcher = _repo.LockWatcher();
+            var log = _repo.CreateLog("Undo Mark Resolved");
+            var snapshots = _resolvedSnapshots.Values.OrderByDescending(x => x.CreatedAt, StringComparer.Ordinal).ToList();
+            var restored = 0;
+            var stale = 0;
+            var failed = 0;
+
+            foreach (var snapshot in snapshots)
+            {
+                var result = await Commands.ConflictSnapshots.RestoreAsync(_repo.FullPath, snapshot, log);
+                if (result == Commands.ConflictRestoreResult.Success)
+                {
+                    ForgetResolvedSnapshot(snapshot);
+                    restored++;
+                }
+                else if (result == Commands.ConflictRestoreResult.Stale)
+                {
+                    ForgetResolvedSnapshot(snapshot);
+                    stale++;
+                }
+                else
+                {
+                    failed++;
+                }
+            }
+
+            log.Complete();
+            if (restored > 0)
+                _repo.MarkWorkingCopyDirtyManually();
+
+            if (failed > 0)
+                _repo.SendNotification("Some resolved conflicts could not be restored. Their snapshots were kept.", true);
+            else if (stale > 0)
+                _repo.SendNotification("Some conflict snapshots were discarded because HEAD changed.", true);
         }
 
         public void UseExternalDiffTool(Models.Change change)
@@ -561,6 +642,8 @@ namespace SourceGit.ViewModels
                 await _inProgressContext.SkipAsync(log);
                 log.Complete();
 
+                ClearResolvedSnapshots();
+
                 CommitMessage = string.Empty;
                 IsCommitting = false;
             }
@@ -580,6 +663,8 @@ namespace SourceGit.ViewModels
                 var log = _repo.CreateLog($"Abort {_inProgressContext.Name}");
                 await _inProgressContext.AbortAsync(log);
                 log.Complete();
+
+                ClearResolvedSnapshots();
 
                 CommitMessage = string.Empty;
                 IsCommitting = false;
@@ -652,6 +737,7 @@ namespace SourceGit.ViewModels
 
             if (succ)
             {
+                ClearResolvedSnapshots();
                 UseAmend = false;
                 CommitMessage = string.Empty;
 
@@ -987,6 +1073,25 @@ namespace SourceGit.ViewModels
             _repo.UIStates.Save();
         }
 
+        private void ForgetResolvedSnapshot(Models.ConflictSnapshot snapshot)
+        {
+            _resolvedSnapshots.Remove(snapshot.Path);
+            Commands.ConflictSnapshots.Delete(_repo.GitDir, snapshot);
+            OnPropertyChanged(nameof(CanUndoMarkResolved));
+        }
+
+        private void ClearResolvedSnapshots()
+        {
+            if (_resolvedSnapshots.Count == 0)
+                return;
+
+            foreach (var snapshot in _resolvedSnapshots.Values)
+                Commands.ConflictSnapshots.Delete(_repo.GitDir, snapshot);
+
+            _resolvedSnapshots.Clear();
+            OnPropertyChanged(nameof(CanUndoMarkResolved));
+        }
+
         private static string DefaultChangelistName
         {
             get
@@ -1136,5 +1241,6 @@ namespace SourceGit.ViewModels
         private bool _hasUnsolvedConflicts = false;
         private InProgressContext _inProgressContext = null;
         private string _autoLoadedCommitMessage = null;
+        private readonly Dictionary<string, Models.ConflictSnapshot> _resolvedSnapshots = new Dictionary<string, Models.ConflictSnapshot>();
     }
 }

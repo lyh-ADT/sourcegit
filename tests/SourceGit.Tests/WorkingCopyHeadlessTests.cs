@@ -159,6 +159,47 @@ public class WorkingCopyHeadlessTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task MarkResolved_CanBeUndoneFromTheChangesToolbar()
+    {
+        using var repo = CreateConflictRepo();
+        repo.Write("a.txt", "resolved");
+
+        var model = new SourceGit.ViewModels.Repository(false, repo.Path, repo.GitDir);
+        model.Open();
+        var vm = model.WorkingCopy;
+        var change = new Change
+        {
+            Path = "a.txt",
+            WorkTree = ChangeState.Conflicted,
+            Index = ChangeState.None,
+            ConflictReason = ConflictReason.BothModified,
+        };
+
+        await vm.MarkResolvedAsync(new List<Change> { change });
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(vm.CanUndoMarkResolved);
+        Assert.Contains("M  a.txt", repo.StatusLines());
+
+        var view = new SourceGit.Views.WorkingCopy { DataContext = vm };
+        var window = Show(view);
+        var undo = view.FindControl<Button>("UndoResolvedButton");
+        Assert.NotNull(undo);
+        Assert.True(undo.IsVisible);
+
+        await vm.UndoMarkResolvedAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.CanUndoMarkResolved);
+        Assert.False(undo.IsVisible);
+        Assert.Contains("UU a.txt", repo.StatusLines());
+        Assert.Equal("resolved", File.ReadAllText(Path.Combine(repo.Path, "a.txt")));
+
+        window.Close();
+        model.Close();
+    }
+
+    [AvaloniaFact]
     public void NewChange_IsRenderedWhenItsChangelistBecomesActive()
     {
         var vm = CreateViewModel();
@@ -219,5 +260,29 @@ public class WorkingCopyHeadlessTests : IDisposable
         var change = new Change { Path = path };
         change.Set(index, workTree);
         return change;
+    }
+
+    private static TestRepo CreateConflictRepo()
+    {
+        var repo = new TestRepo();
+        repo.Write("a.txt", "base");
+        repo.Write("keep.txt", "base");
+        repo.CommitAll("init");
+        var mainBranch = repo.Git("branch", "--show-current");
+        repo.Git("checkout", "-b", "side");
+        repo.Write("a.txt", "theirs");
+        repo.CommitAll("side");
+        repo.Git("checkout", mainBranch);
+        repo.Write("a.txt", "ours");
+        repo.CommitAll("ours");
+        try
+        {
+            repo.Git("merge", "side");
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        return repo;
     }
 }

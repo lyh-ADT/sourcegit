@@ -1013,6 +1013,7 @@
   <x:String x:Key="Text.WorkingCopy.Staged" xml:space="preserve">ΣΤΟ ΕΥΡΕΤΗΡΙΟ</x:String>
   <x:String x:Key="Text.WorkingCopy.Staged.Unstage" xml:space="preserve">ΑΦΑΙΡΕΣΗ</x:String>
   <x:String x:Key="Text.WorkingCopy.Staged.UnstageAll" xml:space="preserve">ΑΦΑΙΡΕΣΗ ΟΛΩΝ</x:String>
+  <x:String x:Key="Text.WorkingCopy.UndoMarkResolved" xml:space="preserve">Undo Mark Resolved</x:String>
   <x:String x:Key="Text.WorkingCopy.Unstaged" xml:space="preserve">ΕΚΤΟΣ ΕΥΡΕΤΗΡΙΟΥ</x:String>
   <x:String x:Key="Text.WorkingCopy.Unstaged.Stage" xml:space="preserve">ΠΡΟΣΘΗΚΗ</x:String>
   <x:String x:Key="Text.WorkingCopy.Unstaged.StageAll" xml:space="preserve">ΠΡΟΣΘΗΚΗ ΟΛΩΝ</x:String>

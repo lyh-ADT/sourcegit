@@ -1084,6 +1084,7 @@
   <x:String x:Key="Text.WorkingCopy.Staged" xml:space="preserve">PREPARATS</x:String>
   <x:String x:Key="Text.WorkingCopy.Staged.Unstage" xml:space="preserve">FES «UNSTAGE»</x:String>
   <x:String x:Key="Text.WorkingCopy.Staged.UnstageAll" xml:space="preserve">FES «UNSTAGE» DE TOT</x:String>
+  <x:String x:Key="Text.WorkingCopy.UndoMarkResolved" xml:space="preserve">Undo Mark Resolved</x:String>
   <x:String x:Key="Text.WorkingCopy.Unstaged" xml:space="preserve">SENSE PREPARAR</x:String>
   <x:String x:Key="Text.WorkingCopy.Unstaged.Stage" xml:space="preserve">PREPARA</x:String>
   <x:String x:Key="Text.WorkingCopy.Unstaged.StageAll" xml:space="preserve">PREPARA-HO TOT</x:String>

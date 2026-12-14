@@ -32,8 +32,9 @@ They cover combining staged/unstaged statuses, changelist assignment/move/rename
 - **Commits** are created with normal `git commit` (temporary index for the selected files), so `reset`, `revert`, `reflog` and SourceGit's existing history operations all work as usual. Unchecked files, including staged ones, are not modified.
 - **Smart checkout** stashes before switching and reapplies afterwards. If the checkout itself fails, the stash is applied back automatically (`SmartCheckout`); if reapplying the stash conflicts, the stash entry is kept and the conflicts are shown in the normal conflict UI.
 - **Changelists** are metadata in `.git/sourcegit.uistates`, written atomically. Deleting a changelist only moves its files to another changelist; it never deletes working-tree data.
-- **Discard is intentionally not undoable** (as in upstream SourceGit): discarded tracked changes and deleted untracked files cannot be recovered from Git afterwards. Commit, stash or backup before discarding.
-- **Mark Resolved** stages the resolved file, like the other conflict actions; verify the resolution before continuing the operation.
+- **Discard** first creates a backup stash named `SOURCEGIT_DISCARD_BACKUP <time>`: all local changes (including staged, untracked and ignored files) are snapshotted with `git stash push --all` and immediately applied back, then the selected discard runs. If the backup cannot be created (for example, when unmerged entries exist), discard is cancelled. Apply the backup stash later to recover the pre-discard state.
+- **Mark Resolved** snapshots the conflict state (unmerged index stages and working file) before staging. While a snapshot exists, an Undo button in the Local Changes toolbar restores the unmerged conflict state; it keeps the current file content so later edits are not overwritten. Snapshots are stored under `.git/sourcegit/conflict-snapshots`, removed after a successful commit/abort/skip, and rejected as stale if HEAD has moved.
+- **Changelist rename/delete and checkbox state** still have no one-click undo; deleting a changelist moves its files rather than deleting data.
 
 ## Screenshots
 

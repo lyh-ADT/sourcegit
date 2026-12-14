@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -66,6 +66,12 @@ namespace SourceGit.Commands
             if (!string.IsNullOrEmpty(message))
                 builder.Append("-m ").Append(message.Quoted());
             Args = builder.ToString();
+            return await ExecAsync().ConfigureAwait(false);
+        }
+
+        public async Task<bool> PushAllAsync(string message)
+        {
+            Args = $"stash push --all -m {message.Quoted()}";
             return await ExecAsync().ConfigureAwait(false);
         }
 

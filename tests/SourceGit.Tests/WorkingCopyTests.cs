@@ -217,6 +217,23 @@ public class WorkingCopyTests : IDisposable
         Assert.DoesNotContain(wc.Staged, change => change.Path == "a.txt");
     }
 
+    [Fact]
+    public void ConflictSnapshots_AreLoadedOnStartup()
+    {
+        var snapshot = new ConflictSnapshot()
+        {
+            Id = "snapshot-test",
+            Path = "a.txt",
+            Head = "deadbeef",
+            CreatedAt = DateTime.Now.ToString("o"),
+        };
+        SourceGit.Commands.ConflictSnapshots.Save(_gitDir, snapshot);
+
+        var wc = CreateWorkingCopy();
+
+        Assert.True(wc.CanUndoMarkResolved);
+    }
+
     private WorkingCopy CreateWorkingCopy()
     {
         var repo = new Repository(false, _repoPath, _gitDir);

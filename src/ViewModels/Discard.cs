@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace SourceGit.ViewModels
@@ -76,6 +76,27 @@ namespace SourceGit.ViewModels
 
             var log = _repo.CreateLog("Discard Changes");
             Use(log);
+
+            var hasChangesToDiscard = Mode is DiscardAllMode allMode
+                ? allMode.IncludeModified || allMode.IncludeUntracked || allMode.IncludeIgnored
+                : _changes is { Count: > 0 };
+
+            if (hasChangesToDiscard)
+            {
+                var backup = await Commands.DiscardBackup.CreateAsync(_repo.FullPath, log);
+                if (!backup.Success)
+                {
+                    if (backup.Created)
+                        _repo.SendNotification($"Discard cancelled: could not restore the working tree after creating the backup. Changes are preserved in stash '{backup.Message}'.", true);
+                    else
+                        _repo.SendNotification("Discard cancelled because the backup stash could not be created.", true);
+
+                    log.Complete();
+                    return false;
+                }
+
+                _repo.SendNotification($"Discard backup saved to stash: {backup.Message}");
+            }
 
             if (Mode is DiscardAllMode all)
             {
