@@ -625,6 +625,14 @@
   <x:String x:Key="Text.WorkingCopy.AddToGitIgnore.SingleFile" xml:space="preserve">இந்த கோப்பை மட்டும் புறக்கணி</x:String>
   <x:String x:Key="Text.WorkingCopy.Amend" xml:space="preserve">பின்னொட்டு</x:String>
   <x:String x:Key="Text.WorkingCopy.CanStageTip" xml:space="preserve">இந்த கோப்பை இப்போது நீங்கள் நிலைப்படுத்தலாம்.</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.DefaultName" xml:space="preserve">Changes</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NameWatermark" xml:space="preserve">Changelist name</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.New" xml:space="preserve">New Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NewName" xml:space="preserve">Changelist {0}</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Remove" xml:space="preserve">Delete Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Rename" xml:space="preserve">Rename active changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelists" xml:space="preserve">CHANGELISTS</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changes" xml:space="preserve">CHANGES</x:String>
   <x:String x:Key="Text.WorkingCopy.Commit" xml:space="preserve">உறுதிமொழி</x:String>
   <x:String x:Key="Text.WorkingCopy.CommitAndPush" xml:space="preserve">உறுதிமொழி &amp; தள்ளு</x:String>
   <x:String x:Key="Text.WorkingCopy.CommitMessageHelper" xml:space="preserve">வளர்புரு/வரலாறுகள்</x:String>
@@ -635,6 +643,8 @@
   <x:String x:Key="Text.WorkingCopy.Conflicts" xml:space="preserve">மோதல்கள் கண்டறியப்பட்டது</x:String>
   <x:String x:Key="Text.WorkingCopy.Conflicts.Resolved" xml:space="preserve">கோப்பு மோதல்கள் தீர்க்கப்பட்டது</x:String>
   <x:String x:Key="Text.WorkingCopy.IncludeUntracked" xml:space="preserve">கண்காணிக்கப்படாத கோப்புகளைச் சேர்</x:String>
+  <x:String x:Key="Text.WorkingCopy.MarkResolved" xml:space="preserve">Mark Resolved</x:String>
+  <x:String x:Key="Text.WorkingCopy.MoveToChangelist" xml:space="preserve">Move to Changelist</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitHistories" xml:space="preserve">அண்மைக் கால உள்ளீட்டு செய்திகள் இல்லை</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitTemplates" xml:space="preserve">உறுதிமொழி வளர்புருகள் இல்லை</x:String>
   <x:String x:Key="Text.WorkingCopy.SignOff" xml:space="preserve">கையெழுத்திடு</x:String>

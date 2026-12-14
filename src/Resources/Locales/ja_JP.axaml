@@ -1068,6 +1068,14 @@
   <x:String x:Key="Text.WorkingCopy.AddToGitIgnore.UntrackedInSameFolder" xml:space="preserve">同じフォルダーで未追跡のファイルをすべて無視</x:String>
   <x:String x:Key="Text.WorkingCopy.Amend" xml:space="preserve">最後のコミットをやり直す</x:String>
   <x:String x:Key="Text.WorkingCopy.CanStageTip" xml:space="preserve">このファイルをステージに上げられるようになりました。</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.DefaultName" xml:space="preserve">Changes</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NameWatermark" xml:space="preserve">Changelist name</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.New" xml:space="preserve">New Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NewName" xml:space="preserve">Changelist {0}</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Remove" xml:space="preserve">Delete Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Rename" xml:space="preserve">Rename active changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelists" xml:space="preserve">CHANGELISTS</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changes" xml:space="preserve">CHANGES</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories" xml:space="preserve">履歴を消去</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories.Confirm" xml:space="preserve">コミットメッセージの履歴をすべて消去しますか？この操作は元に戻せません。</x:String>
   <x:String x:Key="Text.WorkingCopy.CollapseSidebar" xml:space="preserve">サイドバーを隠す</x:String>
@@ -1091,6 +1099,8 @@
   <x:String x:Key="Text.WorkingCopy.FilterChanges" xml:space="preserve">変更を絞り込み...</x:String>
   <x:String x:Key="Text.WorkingCopy.IncludeUntracked" xml:space="preserve">未追跡のファイルを含める</x:String>
   <x:String x:Key="Text.WorkingCopy.IssueLinks" xml:space="preserve">イシューへのリンク</x:String>
+  <x:String x:Key="Text.WorkingCopy.MarkResolved" xml:space="preserve">Mark Resolved</x:String>
+  <x:String x:Key="Text.WorkingCopy.MoveToChangelist" xml:space="preserve">Move to Changelist</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitHistories" xml:space="preserve">最近の入力メッセージはありません</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitTemplates" xml:space="preserve">コミットテンプレートがありません</x:String>
   <x:String x:Key="Text.WorkingCopy.NoIssueLinksFound" xml:space="preserve">コミットメッセージにイシューへのリンクは見つかりません</x:String>

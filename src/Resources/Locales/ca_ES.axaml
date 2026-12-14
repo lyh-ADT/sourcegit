@@ -1044,6 +1044,14 @@
   <x:String x:Key="Text.WorkingCopy.AddToGitIgnore.UntrackedInSameFolder" xml:space="preserve">Ignora tots els fitxers no seguits de la mateixa carpeta</x:String>
   <x:String x:Key="Text.WorkingCopy.Amend" xml:space="preserve">Esmena</x:String>
   <x:String x:Key="Text.WorkingCopy.CanStageTip" xml:space="preserve">Ara podeu preparar aquest fitxer.</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.DefaultName" xml:space="preserve">Changes</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NameWatermark" xml:space="preserve">Changelist name</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.New" xml:space="preserve">New Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NewName" xml:space="preserve">Changelist {0}</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Remove" xml:space="preserve">Delete Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Rename" xml:space="preserve">Rename active changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelists" xml:space="preserve">CHANGELISTS</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changes" xml:space="preserve">CHANGES</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories" xml:space="preserve">Esborra l'historial</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories.Confirm" xml:space="preserve">Esteu segur que voleu esborrar tot l'historial de missatges de comissió? Aquesta acció no es pot desfer.</x:String>
   <x:String x:Key="Text.WorkingCopy.CollapseSidebar" xml:space="preserve">Amaga la barra lateral</x:String>
@@ -1066,6 +1074,8 @@
   <x:String x:Key="Text.WorkingCopy.ExpandSidebar" xml:space="preserve">Mostra la barra lateral</x:String>
   <x:String x:Key="Text.WorkingCopy.FilterChanges" xml:space="preserve">Filtra els canvis...</x:String>
   <x:String x:Key="Text.WorkingCopy.IncludeUntracked" xml:space="preserve">INCLOU ELS FITXERS NO SEGUITS</x:String>
+  <x:String x:Key="Text.WorkingCopy.MarkResolved" xml:space="preserve">Mark Resolved</x:String>
+  <x:String x:Key="Text.WorkingCopy.MoveToChangelist" xml:space="preserve">Move to Changelist</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitHistories" xml:space="preserve">NO HI HA MISSATGES D'ENTRADA RECENTS</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitTemplates" xml:space="preserve">NO HI HA PLANTILLES DE COMISSIÓ</x:String>
   <x:String x:Key="Text.WorkingCopy.NoVerify" xml:space="preserve">Sense verificació</x:String>

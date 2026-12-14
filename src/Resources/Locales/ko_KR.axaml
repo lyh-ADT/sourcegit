@@ -945,6 +945,14 @@
   <x:String x:Key="Text.WorkingCopy.AddToGitIgnore.SingleFile" xml:space="preserve">이 파일만 무시</x:String>
   <x:String x:Key="Text.WorkingCopy.Amend" xml:space="preserve">수정</x:String>
   <x:String x:Key="Text.WorkingCopy.CanStageTip" xml:space="preserve">이제 이 파일을 스테이징할 수 있습니다.</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.DefaultName" xml:space="preserve">Changes</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NameWatermark" xml:space="preserve">Changelist name</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.New" xml:space="preserve">New Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NewName" xml:space="preserve">Changelist {0}</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Remove" xml:space="preserve">Delete Changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Rename" xml:space="preserve">Rename active changelist</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelists" xml:space="preserve">CHANGELISTS</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changes" xml:space="preserve">CHANGES</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories" xml:space="preserve">히스토리 지우기</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories.Confirm" xml:space="preserve">모든 커밋 메시지 히스토리를 지우시겠습니까? 이 작업은 되돌릴 수 없습니다.</x:String>
   <x:String x:Key="Text.WorkingCopy.Commit" xml:space="preserve">커밋</x:String>
@@ -963,6 +971,8 @@
   <x:String x:Key="Text.WorkingCopy.Conflicts.UseMine" xml:space="preserve">내 것 사용</x:String>
   <x:String x:Key="Text.WorkingCopy.Conflicts.UseTheirs" xml:space="preserve">상대방 것 사용</x:String>
   <x:String x:Key="Text.WorkingCopy.IncludeUntracked" xml:space="preserve">추적하지 않는 파일 포함</x:String>
+  <x:String x:Key="Text.WorkingCopy.MarkResolved" xml:space="preserve">Mark Resolved</x:String>
+  <x:String x:Key="Text.WorkingCopy.MoveToChangelist" xml:space="preserve">Move to Changelist</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitHistories" xml:space="preserve">최근 입력한 메시지 없음</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitTemplates" xml:space="preserve">커밋 템플릿 없음</x:String>
   <x:String x:Key="Text.WorkingCopy.NoVerify" xml:space="preserve">검증 안 함</x:String>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -1554,7 +1554,10 @@ namespace SourceGit.ViewModels
 
             if (branch.IsLocal)
             {
-                if (_workingCopy is { CanSwitchBranchDirectly: true })
+                // Smart checkout: when the user opted into automatic stash/reapply, do not
+                // stop at a confirmation dialog for dirty working trees. The stash keeps
+                // everything safe and conflicts are surfaced by the reapply step.
+                if (_workingCopy is { CanSwitchBranchDirectly: true } || Preferences.Instance.UseStashAndReapplyByDefault)
                     await ShowAndStartPopupAsync(new Checkout(this, branch));
                 else
                     ShowPopup(new Checkout(this, branch));

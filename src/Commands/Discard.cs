@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
@@ -51,7 +51,7 @@ namespace SourceGit.Commands
         }
 
         /// <summary>
-        ///     Discard selected changes (only unstaged).
+        ///     Discard selected local changes (staged and unstaged).
         /// </summary>
         /// <param name="repo"></param>
         /// <param name="changes"></param>
@@ -64,7 +64,7 @@ namespace SourceGit.Commands
             {
                 foreach (var c in changes)
                 {
-                    if (c.WorkTree == Models.ChangeState.Untracked || c.WorkTree == Models.ChangeState.Added)
+                    if (c.WorkTree == Models.ChangeState.Untracked)
                     {
                         var fullPath = Path.Combine(repo, c.Path);
                         if (Directory.Exists(fullPath))
@@ -75,6 +75,8 @@ namespace SourceGit.Commands
                     else
                     {
                         restores.Add(c.Path);
+                        if (!string.IsNullOrEmpty(c.OriginalPath) && !restores.Contains(c.OriginalPath))
+                            restores.Add(c.OriginalPath);
                     }
                 }
             }
@@ -87,7 +89,7 @@ namespace SourceGit.Commands
             {
                 var pathSpecFile = Path.GetTempFileName();
                 await File.WriteAllLinesAsync(pathSpecFile, restores).ConfigureAwait(false);
-                await new Restore(repo, pathSpecFile).Use(log).ExecAsync().ConfigureAwait(false);
+                await new RestoreFromHead(repo, pathSpecFile).Use(log).ExecAsync().ConfigureAwait(false);
                 File.Delete(pathSpecFile);
             }
         }

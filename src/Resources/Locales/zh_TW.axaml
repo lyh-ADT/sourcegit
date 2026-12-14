@@ -1068,6 +1068,14 @@
   <x:String x:Key="Text.WorkingCopy.AddToGitIgnore.UntrackedInSameFolder" xml:space="preserve">忽略同路徑下所有新增檔案</x:String>
   <x:String x:Key="Text.WorkingCopy.Amend" xml:space="preserve">修補</x:String>
   <x:String x:Key="Text.WorkingCopy.CanStageTip" xml:space="preserve">現在您已可將其加入暫存區中</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.DefaultName" xml:space="preserve">變更</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NameWatermark" xml:space="preserve">變更清單名稱</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.New" xml:space="preserve">新增變更清單</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.NewName" xml:space="preserve">變更清單 {0}</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Remove" xml:space="preserve">刪除變更清單</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelist.Rename" xml:space="preserve">重新命名目前的變更清單</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changelists" xml:space="preserve">變更清單</x:String>
+  <x:String x:Key="Text.WorkingCopy.Changes" xml:space="preserve">變更</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories" xml:space="preserve">清除提交訊息記錄</x:String>
   <x:String x:Key="Text.WorkingCopy.ClearCommitHistories.Confirm" xml:space="preserve">您確定要清除所有提交訊息記錄嗎 (執行後無法復原)?</x:String>
   <x:String x:Key="Text.WorkingCopy.CollapseSidebar" xml:space="preserve">收合側邊欄</x:String>
@@ -1091,6 +1099,8 @@
   <x:String x:Key="Text.WorkingCopy.FilterChanges" xml:space="preserve">篩選變更...</x:String>
   <x:String x:Key="Text.WorkingCopy.IncludeUntracked" xml:space="preserve">顯示未追蹤檔案</x:String>
   <x:String x:Key="Text.WorkingCopy.IssueLinks" xml:space="preserve">Issue 連結</x:String>
+  <x:String x:Key="Text.WorkingCopy.MarkResolved" xml:space="preserve">標記為已解決</x:String>
+  <x:String x:Key="Text.WorkingCopy.MoveToChangelist" xml:space="preserve">移至變更清單</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitHistories" xml:space="preserve">沒有提交訊息記錄</x:String>
   <x:String x:Key="Text.WorkingCopy.NoCommitTemplates" xml:space="preserve">沒有可套用的提交訊息範本</x:String>
   <x:String x:Key="Text.WorkingCopy.NoIssueLinksFound" xml:space="preserve">提交訊息中找不到 Issue 連結</x:String>

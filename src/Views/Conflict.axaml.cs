@@ -55,5 +55,13 @@ namespace SourceGit.Views
 
             e.Handled = true;
         }
+
+        private async void OnMarkResolved(object _, RoutedEventArgs e)
+        {
+            if (DataContext is ViewModels.Conflict vm)
+                await vm.MarkResolvedAsync();
+
+            e.Handled = true;
+        }
     }
 }

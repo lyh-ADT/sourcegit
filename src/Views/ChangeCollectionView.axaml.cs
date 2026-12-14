@@ -106,6 +106,18 @@ namespace SourceGit.Views
             set => SetAndRaise(IsUnstagedChangeProperty, ref _isUnstagedChange, value);
         }
 
+        public static readonly DirectProperty<ChangeCollectionView, bool> ShowCheckboxesProperty =
+            AvaloniaProperty.RegisterDirect<ChangeCollectionView, bool>(
+                nameof(ShowCheckboxes),
+                static o => o.ShowCheckboxes,
+                static (o, v) => o.ShowCheckboxes = v);
+
+        public bool ShowCheckboxes
+        {
+            get => _showCheckboxes;
+            set => SetAndRaise(ShowCheckboxesProperty, ref _showCheckboxes, value);
+        }
+
         public static readonly DirectProperty<ChangeCollectionView, Models.ChangeViewMode> ViewModeProperty =
             AvaloniaProperty.RegisterDirect<ChangeCollectionView, Models.ChangeViewMode>(
                 nameof(ViewMode),
@@ -487,6 +499,7 @@ namespace SourceGit.Views
         }
 
         private bool _isUnstagedChange = false;
+        private bool _showCheckboxes = false;
         private Models.ChangeViewMode _viewMode = Models.ChangeViewMode.Tree;
         private bool _enableCompactFolders = false;
         private List<Models.Change> _changes = null;

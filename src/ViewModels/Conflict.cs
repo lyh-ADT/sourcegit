@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -78,6 +78,11 @@ namespace SourceGit.ViewModels
         public async Task UseMineAsync()
         {
             await _wc.UseMineAsync([_change]);
+        }
+
+        public async Task MarkResolvedAsync()
+        {
+            await _wc.MarkResolvedAsync([_change]);
         }
 
         public MergeConflictEditor CreateOpenMergeEditorRequest()

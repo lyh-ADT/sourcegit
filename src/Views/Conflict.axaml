@@ -153,7 +153,13 @@
       <StackPanel Orientation="Vertical" IsVisible="{Binding State, Mode=OneWay, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static m:ConflictFileState.Resolved}}">
         <Path Width="64" Height="64" Data="{StaticResource Icons.Check}" Fill="Green"/>
         <TextBlock Margin="0,16,0,8" FontSize="20" FontWeight="Bold" Text="{DynamicResource Text.WorkingCopy.Conflicts.Resolved}" Foreground="{DynamicResource Brush.FG2}" HorizontalAlignment="Center"/>
-        <TextBlock Text="{DynamicResource Text.WorkingCopy.CanStageTip}" Foreground="{DynamicResource Brush.FG2}" HorizontalAlignment="Center"/>
+        <Button Classes="flat primary"
+                Height="28"
+                Padding="10,0"
+                HorizontalAlignment="Center"
+                Click="OnMarkResolved">
+          <TextBlock Text="{DynamicResource Text.WorkingCopy.MarkResolved}"/>
+        </Button>
       </StackPanel>
     </Grid>
   </Border>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -6,7 +6,8 @@ namespace SourceGit.Models
 {
     public class DiffOption
     {
-        public bool IsLocalChange => _revisions.Count == 0;
+        public bool IsLocalChange => _revisions.Count == 0 && !_isCombinedLocalChange;
+        public bool IsCombinedLocalChange => _isCombinedLocalChange;
         public bool IsUnstaged => _isUnstaged;
         public List<string> Revisions => _revisions;
         public string Path => _path;
@@ -54,6 +55,37 @@ namespace SourceGit.Models
             _revisions.Add(commit.SHA);
             _path = change.Path;
             _orgPath = change.OriginalPath;
+        }
+
+        /// <summary>
+        ///     Compare the working tree against HEAD for a combined local change (checkbox mode).
+        ///     Untracked files need to be diffed against /dev/null.
+        /// </summary>
+        public static DiffOption Combined(Change change)
+        {
+            var opt = new DiffOption();
+            opt._isCombinedLocalChange = true;
+            opt._path = change.Path;
+            opt._orgPath = change.OriginalPath;
+
+            if (change.WorkTree == ChangeState.Untracked)
+            {
+                opt._isUnstaged = true;
+                opt._extra = "--no-index";
+                opt._orgPath = "/dev/null";
+            }
+            else
+            {
+                // Compare HEAD against the working tree.
+                opt._revisions.Add("HEAD");
+                opt._revisions.Add(string.Empty);
+            }
+
+            return opt;
+        }
+
+        private DiffOption()
+        {
         }
 
         /// <summary>
@@ -149,11 +181,12 @@ namespace SourceGit.Models
             return builder.ToString();
         }
 
-        private readonly bool _isUnstaged = false;
-        private readonly string _path;
-        private readonly string _orgPath = string.Empty;
-        private readonly string _extra = string.Empty;
-        private readonly List<string> _revisions = [];
-        private readonly bool _ignorePaths = false;
+        private bool _isUnstaged = false;
+        private bool _isCombinedLocalChange = false;
+        private string _path;
+        private string _orgPath = string.Empty;
+        private string _extra = string.Empty;
+        private List<string> _revisions = [];
+        private bool _ignorePaths = false;
     }
 }

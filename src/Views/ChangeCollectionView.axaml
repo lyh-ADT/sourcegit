@@ -51,6 +51,20 @@
                                               IsVisible="{Binding IsFolder}"/>
               </Border>
 
+              <CheckBox Width="18" Height="18"
+                        Padding="0"
+                        Margin="1,0,0,0"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}">
+                <CheckBox.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="#ThisControl.ShowCheckboxes"/>
+                    <Binding Path="IsFolder" Converter="{x:Static BoolConverters.Not}"/>
+                  </MultiBinding>
+                </CheckBox.IsVisible>
+              </CheckBox>
+
               <ToggleButton Classes="folder"
                             Focusable="False"
                             Width="14" Height="14"
@@ -92,6 +106,14 @@
                         Background="Transparent"
                         DoubleTapped="OnRowDoubleTapped"
                         DataContextChanged="OnRowDataContextChanged">
+              <CheckBox Width="18" Height="18"
+                        Padding="0"
+                        Margin="4,0,0,0"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        IsVisible="{Binding #ThisControl.ShowCheckboxes}"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+
               <v:ChangeStatusIcon Width="14" Height="14"
                                   Margin="4,0,0,0"
                                   IsUnstagedChange="{Binding #ThisControl.IsUnstagedChange}"
@@ -127,6 +149,14 @@
                         Background="Transparent"
                         DoubleTapped="OnRowDoubleTapped"
                         DataContextChanged="OnRowDataContextChanged">
+              <CheckBox Width="18" Height="18"
+                        Padding="0"
+                        Margin="4,0,0,0"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        IsVisible="{Binding #ThisControl.ShowCheckboxes}"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}"/>
+
               <v:ChangeStatusIcon Width="14" Height="14"
                                   Margin="4,0,0,0"
                                   IsUnstagedChange="{Binding #ThisControl.IsUnstagedChange}"

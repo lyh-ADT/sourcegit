@@ -6,6 +6,19 @@
 [![latest](https://img.shields.io/github/v/release/sourcegit-org/sourcegit.svg)](https://github.com/sourcegit-org/sourcegit/releases/latest)
 [![downloads](https://img.shields.io/github/downloads/sourcegit-org/sourcegit/total)](https://github.com/sourcegit-org/sourcegit/releases)
 
+## Personal fork: JetBrains-style checkbox workflow
+
+This fork (`lyh-ADT/sourcegit`) keeps SourceGit's upstream features and replaces the staging-area commit workflow with a JetBrains-style checkbox workflow:
+
+- **No staging area.** Local changes are listed directly and have checkboxes. **Commit** commits only the checked files in the active changelist; other files are left untouched.
+- **Multiple changelists per repository.** Create, rename, delete and switch changelists; new changes are assigned to the active changelist automatically; move selected files to another changelist from the context menu. Changelist state is stored in the repository's `.git` data, not in the working tree.
+- **Smart checkout is on by default.** Switching branches automatically stashes and reapplies local changes (tracked changes; untracked files are left in place). The preference can still be disabled in *Preferences > Git*.
+- **Conflict resolution GUI, interactive rebase, workspaces, tabs and single-instance multi-repository management are retained.** Text conflicts can be marked resolved from the conflict view/context menu without a separate staging step.
+
+The commit path uses a temporary Git index (`GIT_INDEX_FILE`), so hooks, signing and the user's Git configuration are still honored while unrelated staged/unstaged changes remain untouched. Files are grouped at file granularity, matching JetBrains changelists.
+
+The build commands and license (MIT) are unchanged from upstream.
+
 ## Screenshots
 
 * Dark Theme

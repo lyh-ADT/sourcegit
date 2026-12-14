@@ -17,6 +17,16 @@ namespace SourceGit.ViewModels
             get => Change == null;
         }
 
+        public bool IsChecked
+        {
+            get => Change?.IsChecked ?? false;
+            set
+            {
+                if (Change != null)
+                    Change.IsChecked = value;
+            }
+        }
+
         public bool ShowConflictMarker
         {
             get => Change is { IsConflicted: true };
@@ -38,7 +48,14 @@ namespace SourceGit.ViewModels
             FullPath = c.Path;
             DisplayName = Path.GetFileName(c.Path);
             Change = c;
+            c.PropertyChanged += OnChangePropertyChanged;
             IsExpanded = false;
+        }
+
+        private void OnChangePropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(Models.Change.IsChecked))
+                OnPropertyChanged(nameof(IsChecked));
         }
 
         public ChangeTreeNode(string path, bool isExpanded)

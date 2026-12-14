@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -6,7 +6,6 @@ using System.Text;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 
 namespace SourceGit.Views
@@ -50,34 +49,12 @@ namespace SourceGit.Views
             }
         }
 
-        private void OnStagedContextRequested(object sender, ContextRequestedEventArgs e)
-        {
-            if (DataContext is ViewModels.WorkingCopy { Repository: { } repo, SelectedStaged: { Count: > 0 } selection } vm)
-            {
-                var menu = CreateContextMenuForStagedChanges(repo, vm, selection);
-                menu?.Open(sender as Control);
-                e.Handled = true;
-            }
-        }
-
-        private async void OnUnstagedChangeDoubleTapped(object _, RoutedEventArgs e)
+        private void OnUnstagedChangeDoubleTapped(object _, RoutedEventArgs e)
         {
             if (DataContext is ViewModels.WorkingCopy { SelectedUnstaged: { Count: > 0 } selection } vm)
             {
-                var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                await vm.StageChangesAsync(selection.Changes, next);
+                ToggleCheckedState(selection);
                 UnstagedChangesView.TakeFocus();
-                e.Handled = true;
-            }
-        }
-
-        private async void OnStagedChangeDoubleTapped(object _, RoutedEventArgs e)
-        {
-            if (DataContext is ViewModels.WorkingCopy { SelectedStaged: { Count: > 0 } selection } vm)
-            {
-                var next = StagedChangesView.GetNextChangeWithoutSelection();
-                await vm.UnstageChangesAsync(selection.Changes, next);
-                StagedChangesView.TakeFocus();
                 e.Handled = true;
             }
         }
@@ -92,8 +69,7 @@ namespace SourceGit.Views
 
                 if (e.Key is Key.Space or Key.Enter)
                 {
-                    var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.StageChangesAsync(changes, next);
+                    ToggleCheckedState(selection);
                     UnstagedChangesView.TakeFocus();
                     e.Handled = true;
                 }
@@ -144,100 +120,32 @@ namespace SourceGit.Views
             }
         }
 
-        private async void OnStagedKeyDown(object _, KeyEventArgs e)
+        private void OnCreateChangelist(object _, RoutedEventArgs e)
         {
-            var cmdKey = OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
-
-            if (DataContext is ViewModels.WorkingCopy { SelectedStaged: { Count: > 0 } selection } vm)
-            {
-                var changes = selection.Changes;
-
-                if (e.Key is Key.Space or Key.Enter)
-                {
-                    var next = StagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.UnstageChangesAsync(changes, next);
-                    StagedChangesView.TakeFocus();
-                    e.Handled = true;
-                }
-                else if (e.Key is Key.O && e.KeyModifiers == cmdKey && changes.Count == 1)
-                {
-                    var change = changes[0];
-                    var fullpath = Native.OS.GetAbsPath(vm.Repository.FullPath, change.Path);
-                    if (File.Exists(fullpath))
-                        Native.OS.OpenWithDefaultEditor(fullpath);
-                    e.Handled = true;
-                }
-                else if (e.Key is Key.C && e.KeyModifiers.HasFlag(cmdKey))
-                {
-                    var builder = new StringBuilder();
-                    var copyAbsPath = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-                    if (selection.IsSingleFolder)
-                    {
-                        builder.Append(copyAbsPath ? Native.OS.GetAbsPath(vm.Repository.FullPath, selection.SingleFolderPath) : selection.SingleFolderPath);
-                    }
-                    else if (changes.Count == 1)
-                    {
-                        var change = changes[0];
-                        builder.Append(copyAbsPath ? Native.OS.GetAbsPath(vm.Repository.FullPath, change.Path) : change.Path);
-                    }
-                    else
-                    {
-                        foreach (var c in changes)
-                            builder.AppendLine(copyAbsPath ? Native.OS.GetAbsPath(vm.Repository.FullPath, c.Path) : c.Path);
-                    }
-
-                    if (builder.Length > 0)
-                    {
-                        await this.CopyTextAsync(builder.ToString());
-                        e.Handled = true;
-                    }
-                }
-            }
-            else if (e.Key is Key.F && e.KeyModifiers == cmdKey)
-            {
-                LocalChangesSearchBox.Focus();
-                e.Handled = true;
-            }
-        }
-
-        private async void OnStageSelectedButtonClicked(object _, RoutedEventArgs e)
-        {
-            if (DataContext is ViewModels.WorkingCopy { SelectedUnstaged: { Count: > 0 } selection } vm)
-            {
-                var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                await vm.StageChangesAsync(selection.Changes, next);
-                UnstagedChangesView.TakeFocus();
-            }
+            if (DataContext is ViewModels.WorkingCopy vm)
+                vm.CreateChangelist();
 
             e.Handled = true;
         }
 
-        private async void OnStageAllButtonClicked(object sender, RoutedEventArgs e)
+        private void OnRemoveChangelist(object _, RoutedEventArgs e)
         {
-            if (DataContext is ViewModels.WorkingCopy vm && sender is Button { IsEffectivelyVisible: true })
-                await vm.StageChangesAsync(vm.VisibleUnstaged, null);
+            if (DataContext is ViewModels.WorkingCopy vm)
+                vm.RemoveChangelist();
 
             e.Handled = true;
         }
 
-        private async void OnUnstageSelectedButtonClicked(object _, RoutedEventArgs e)
+        private void OnChangelistNameLostFocus(object _, RoutedEventArgs e)
         {
-            if (DataContext is ViewModels.WorkingCopy { SelectedStaged: { Count: > 0 } selection } vm)
-            {
-                var next = StagedChangesView.GetNextChangeWithoutSelection();
-                await vm.UnstageChangesAsync(selection.Changes, next);
-                StagedChangesView.TakeFocus();
-            }
-
-            e.Handled = true;
+            if (DataContext is ViewModels.WorkingCopy vm)
+                vm.PersistChangelists();
         }
 
-        private async void OnUnstageAllButtonClicked(object sender, RoutedEventArgs e)
+        private static void ToggleCheckedState(ViewModels.ChangeSelection selection)
         {
-            if (DataContext is ViewModels.WorkingCopy vm && sender is Button { IsEffectivelyVisible: true })
-                await vm.UnstageChangesAsync(vm.VisibleStaged, null);
-
-            e.Handled = true;
+            foreach (var change in selection.Changes)
+                change.IsChecked = !change.IsChecked;
         }
 
         private async void OnOpenExternalMergeToolAllConflicts(object _, RoutedEventArgs e)
@@ -262,18 +170,7 @@ namespace SourceGit.Views
                 return;
 
             if (DataContext is ViewModels.WorkingCopy vm)
-                await vm.CommitAsync(false, false);
-
-            e.Handled = true;
-        }
-
-        private async void OnCommitWithAutoStage(object _, RoutedEventArgs e)
-        {
-            if (App.GetLauncher() is { CommandPalette: { } } launcher)
-                return;
-
-            if (DataContext is ViewModels.WorkingCopy vm)
-                await vm.CommitAsync(true, false);
+                await vm.CommitAsync(false);
 
             e.Handled = true;
         }
@@ -284,7 +181,7 @@ namespace SourceGit.Views
                 return;
 
             if (DataContext is ViewModels.WorkingCopy vm)
-                await vm.CommitAsync(false, true);
+                await vm.CommitAsync(true);
 
             e.Handled = true;
         }
@@ -309,7 +206,7 @@ namespace SourceGit.Views
                     diffWithMerger.Tag = OperatingSystem.IsMacOS() ? "⌘+⇧+D" : "Ctrl+Shift+D";
                     diffWithMerger.Click += (_, ev) =>
                     {
-                        vm.UseExternalDiffTool(change, true);
+                        vm.UseExternalDiffTool(change);
                         ev.Handled = true;
                     };
 
@@ -379,6 +276,16 @@ namespace SourceGit.Views
                     menu.Items.Add(useTheirs);
                     menu.Items.Add(useMine);
 
+                    var markResolved = new MenuItem();
+                    markResolved.Header = App.Text("WorkingCopy.MarkResolved");
+                    markResolved.Icon = this.CreateMenuIcon("Icons.Changes");
+                    markResolved.Click += async (_, e) =>
+                    {
+                        await vm.MarkResolvedAsync(changes);
+                        e.Handled = true;
+                    };
+                    menu.Items.Add(markResolved);
+
                     if (change.ConflictReason is Models.ConflictReason.BothAdded or Models.ConflictReason.BothModified && !Directory.Exists(path))
                     {
                         var mergeBuiltin = new MenuItem();
@@ -408,17 +315,6 @@ namespace SourceGit.Views
                 }
                 else
                 {
-                    var stage = new MenuItem();
-                    stage.Header = App.Text("FileCM.Stage");
-                    stage.Icon = this.CreateMenuIcon("Icons.File.Add");
-                    stage.Tag = "Enter/Space";
-                    stage.Click += async (_, e) =>
-                    {
-                        var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                        await vm.StageChangesAsync(changes, next);
-                        e.Handled = true;
-                    };
-
                     var discard = new MenuItem();
                     discard.Header = App.Text("FileCM.Discard");
                     discard.Icon = this.CreateMenuIcon("Icons.Undo");
@@ -441,34 +337,6 @@ namespace SourceGit.Views
                         e.Handled = true;
                     };
 
-                    var patch = new MenuItem();
-                    patch.Header = App.Text("FileCM.SaveAsPatch");
-                    patch.Icon = this.CreateMenuIcon("Icons.Save");
-                    patch.Click += async (_, e) =>
-                    {
-                        var storageProvider = TopLevel.GetTopLevel(this)?.StorageProvider;
-                        if (storageProvider == null)
-                            return;
-
-                        var options = new FilePickerSaveOptions();
-                        options.Title = App.Text("FileCM.SaveAsPatch");
-                        options.DefaultExtension = ".patch";
-                        options.FileTypeChoices = [new FilePickerFileType("Patch File") { Patterns = ["*.patch"] }];
-
-                        try
-                        {
-                            var storageFile = await storageProvider.SaveFilePickerAsync(options);
-                            if (storageFile != null)
-                                await vm.SaveChangesToPatchAsync(changes, true, storageFile.Path.LocalPath);
-                        }
-                        catch (Exception exception)
-                        {
-                            repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
-                        }
-
-                        e.Handled = true;
-                    };
-
                     var assumeUnchanged = new MenuItem();
                     assumeUnchanged.Header = App.Text("FileCM.AssumeUnchanged");
                     assumeUnchanged.Icon = this.CreateMenuIcon("Icons.File.Ignore");
@@ -481,11 +349,10 @@ namespace SourceGit.Views
                         e.Handled = true;
                     };
 
-                    menu.Items.Add(stage);
                     menu.Items.Add(discard);
                     menu.Items.Add(stash);
-                    menu.Items.Add(patch);
                     menu.Items.Add(assumeUnchanged);
+                    menu.Items.Add(CreateMoveToChangelistMenu(vm, changes));
                     menu.Items.Add(new MenuItem() { Header = "-" });
 
                     var extension = Path.GetExtension(change.Path);
@@ -796,6 +663,16 @@ namespace SourceGit.Views
 
                     menu.Items.Add(useTheirs);
                     menu.Items.Add(useMine);
+
+                    var markResolved = new MenuItem();
+                    markResolved.Header = App.Text("WorkingCopy.MarkResolved");
+                    markResolved.Icon = this.CreateMenuIcon("Icons.Changes");
+                    markResolved.Click += async (_, e) =>
+                    {
+                        await vm.MarkResolvedAsync(changes);
+                        e.Handled = true;
+                    };
+                    menu.Items.Add(markResolved);
                     return menu;
                 }
 
@@ -814,17 +691,6 @@ namespace SourceGit.Views
                     menu.Items.Add(explore);
                     menu.Items.Add(new MenuItem() { Header = "-" });
                 }
-
-                var stage = new MenuItem();
-                stage.Header = App.Text("FileCM.StageMulti", changes.Count);
-                stage.Icon = this.CreateMenuIcon("Icons.File.Add");
-                stage.Tag = "Enter/Space";
-                stage.Click += async (_, e) =>
-                {
-                    var next = UnstagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.StageChangesAsync(changes, next);
-                    e.Handled = true;
-                };
 
                 var discard = new MenuItem();
                 discard.Header = App.Text("FileCM.DiscardMulti", changes.Count);
@@ -848,38 +714,9 @@ namespace SourceGit.Views
                     e.Handled = true;
                 };
 
-                var patch = new MenuItem();
-                patch.Header = App.Text("FileCM.SaveAsPatch");
-                patch.Icon = this.CreateMenuIcon("Icons.Save");
-                patch.Click += async (_, e) =>
-                {
-                    var storageProvider = TopLevel.GetTopLevel(this)?.StorageProvider;
-                    if (storageProvider == null)
-                        return;
-
-                    var options = new FilePickerSaveOptions();
-                    options.Title = App.Text("FileCM.SaveAsPatch");
-                    options.DefaultExtension = ".patch";
-                    options.FileTypeChoices = [new FilePickerFileType("Patch File") { Patterns = ["*.patch"] }];
-
-                    try
-                    {
-                        var storageFile = await storageProvider.SaveFilePickerAsync(options);
-                        if (storageFile != null)
-                            await vm.SaveChangesToPatchAsync(changes, true, storageFile.Path.LocalPath);
-                    }
-                    catch (Exception exception)
-                    {
-                        repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
-                    }
-
-                    e.Handled = true;
-                };
-
-                menu.Items.Add(stage);
                 menu.Items.Add(discard);
                 menu.Items.Add(stash);
-                menu.Items.Add(patch);
+                menu.Items.Add(CreateMoveToChangelistMenu(vm, changes));
 
                 if (selection.IsSingleFolder)
                 {
@@ -939,402 +776,27 @@ namespace SourceGit.Views
             return menu;
         }
 
-        public ContextMenu CreateContextMenuForStagedChanges(ViewModels.Repository repo, ViewModels.WorkingCopy vm, ViewModels.ChangeSelection selection)
+        private MenuItem CreateMoveToChangelistMenu(ViewModels.WorkingCopy vm, List<Models.Change> changes)
         {
-            var changes = selection.Changes;
-            var menu = new ContextMenu();
+            var move = new MenuItem();
+            move.Header = App.Text("WorkingCopy.MoveToChangelist");
+            move.Icon = this.CreateMenuIcon("Icons.Changes");
 
-            MenuItem ai = null;
-            var services = repo.GetPreferredOpenAIServices();
-            if (services.Count > 0)
+            foreach (var changelist in vm.Changelists)
             {
-                ai = new MenuItem();
-                ai.Icon = this.CreateMenuIcon("Icons.AIAssist");
-                ai.Header = App.Text("ChangeCM.GenerateCommitMessage");
-
-                if (services.Count == 1)
+                var target = changelist;
+                var item = new MenuItem();
+                item.Header = target.Name;
+                item.IsEnabled = !ReferenceEquals(target, vm.ActiveChangelist);
+                item.Click += (_, e) =>
                 {
-                    ai.Click += (_, e) =>
-                    {
-                        DoOpenAIAssistant(repo, services[0], changes);
-                        e.Handled = true;
-                    };
-                }
-                else
-                {
-                    foreach (var service in services)
-                    {
-                        var dup = service;
-
-                        var item = new MenuItem();
-                        item.Header = service.Name;
-                        item.Click += (_, e) =>
-                        {
-                            DoOpenAIAssistant(repo, dup, changes);
-                            e.Handled = true;
-                        };
-
-                        ai.Items.Add(item);
-                    }
-                }
+                    vm.MoveChangesToChangelist(changes, target);
+                    e.Handled = true;
+                };
+                move.Items.Add(item);
             }
 
-            if (changes.Count == 1)
-            {
-                var change = changes[0];
-                var path = Native.OS.GetAbsPath(repo.FullPath, change.Path);
-
-                if (!selection.HasFolder)
-                {
-                    TryAddOpenFileToContextMenu(menu, path);
-
-                    var openWithMerger = new MenuItem();
-                    openWithMerger.Header = App.Text("OpenInExternalMergeTool");
-                    openWithMerger.Icon = this.CreateMenuIcon("Icons.OpenWith");
-                    openWithMerger.Tag = OperatingSystem.IsMacOS() ? "⌘+⇧+D" : "Ctrl+Shift+D";
-                    openWithMerger.Click += (_, ev) =>
-                    {
-                        vm.UseExternalDiffTool(change, false);
-                        ev.Handled = true;
-                    };
-                    menu.Items.Add(openWithMerger);
-                }
-
-                if (!selection.HasFolder || selection.IsSingleFolder)
-                {
-                    var absPath = selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path;
-                    var explore = new MenuItem();
-                    explore.IsEnabled = File.Exists(path) || Directory.Exists(path);
-                    explore.Header = App.Text("RevealFile");
-                    explore.Icon = this.CreateMenuIcon("Icons.Explore");
-                    explore.IsEnabled = Path.Exists(absPath);
-                    explore.Click += (_, e) =>
-                    {
-                        Native.OS.OpenInFileManager(absPath);
-                        e.Handled = true;
-                    };
-                    menu.Items.Add(explore);
-                }
-
-                if (menu.Items.Count > 0)
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-
-                var unstage = new MenuItem();
-                unstage.Header = App.Text("FileCM.Unstage");
-                unstage.Icon = this.CreateMenuIcon("Icons.File.Remove");
-                unstage.Tag = "Enter/Space";
-                unstage.Click += async (_, e) =>
-                {
-                    var next = StagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.UnstageChangesAsync(changes, next);
-                    e.Handled = true;
-                };
-
-                var stash = new MenuItem();
-                stash.Header = App.Text("FileCM.Stash");
-                stash.Icon = this.CreateMenuIcon("Icons.Stashes.Add");
-                stash.IsEnabled = !vm.UseAmend;
-                stash.Click += (_, e) =>
-                {
-                    if (repo.CanCreatePopup())
-                        repo.ShowPopup(new ViewModels.StashChanges(repo, changes));
-
-                    e.Handled = true;
-                };
-
-                var patch = new MenuItem();
-                patch.Header = App.Text("FileCM.SaveAsPatch");
-                patch.Icon = this.CreateMenuIcon("Icons.Save");
-                patch.Click += async (_, e) =>
-                {
-                    var storageProvider = TopLevel.GetTopLevel(this)?.StorageProvider;
-                    if (storageProvider == null)
-                        return;
-
-                    var options = new FilePickerSaveOptions();
-                    options.Title = App.Text("FileCM.SaveAsPatch");
-                    options.DefaultExtension = ".patch";
-                    options.FileTypeChoices = [new FilePickerFileType("Patch File") { Patterns = ["*.patch"] }];
-
-                    try
-                    {
-                        var storageFile = await storageProvider.SaveFilePickerAsync(options);
-                        if (storageFile != null)
-                            await vm.SaveChangesToPatchAsync(changes, false, storageFile.Path.LocalPath);
-                    }
-                    catch (Exception exception)
-                    {
-                        repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
-                    }
-
-                    e.Handled = true;
-                };
-
-                menu.Items.Add(unstage);
-                menu.Items.Add(stash);
-                menu.Items.Add(patch);
-                menu.Items.Add(new MenuItem() { Header = "-" });
-
-                if (!selection.HasFolder && File.Exists(path) && repo.IsLFSEnabled())
-                {
-                    var lfs = new MenuItem();
-                    lfs.Header = App.Text("GitLFS");
-                    lfs.Icon = this.CreateMenuIcon("Icons.LFS");
-
-                    var lfsLock = new MenuItem();
-                    lfsLock.Header = App.Text("GitLFS.Locks.Lock");
-                    lfsLock.Icon = this.CreateMenuIcon("Icons.Lock");
-                    lfsLock.IsEnabled = repo.Remotes.Count > 0;
-                    if (repo.Remotes.Count == 1)
-                    {
-                        lfsLock.Click += async (_, e) =>
-                        {
-                            await repo.LockLFSFileAsync(repo.Remotes[0].Name, change.Path);
-                            e.Handled = true;
-                        };
-                    }
-                    else
-                    {
-                        foreach (var remote in repo.Remotes)
-                        {
-                            var remoteName = remote.Name;
-                            var lockRemote = new MenuItem();
-                            lockRemote.Header = remoteName;
-                            lockRemote.Click += async (_, e) =>
-                            {
-                                await repo.LockLFSFileAsync(remoteName, change.Path);
-                                e.Handled = true;
-                            };
-                            lfsLock.Items.Add(lockRemote);
-                        }
-                    }
-                    lfs.Items.Add(lfsLock);
-
-                    var lfsUnlock = new MenuItem();
-                    lfsUnlock.Header = App.Text("GitLFS.Locks.Unlock");
-                    lfsUnlock.Icon = this.CreateMenuIcon("Icons.Unlock");
-                    lfsUnlock.IsEnabled = repo.Remotes.Count > 0;
-                    if (repo.Remotes.Count == 1)
-                    {
-                        lfsUnlock.Click += async (_, e) =>
-                        {
-                            await repo.UnlockLFSFileAsync(repo.Remotes[0].Name, change.Path, false, true);
-                            e.Handled = true;
-                        };
-                    }
-                    else
-                    {
-                        foreach (var remote in repo.Remotes)
-                        {
-                            var remoteName = remote.Name;
-                            var unlockRemote = new MenuItem();
-                            unlockRemote.Header = remoteName;
-                            unlockRemote.Click += async (_, e) =>
-                            {
-                                await repo.UnlockLFSFileAsync(remoteName, change.Path, false, true);
-                                e.Handled = true;
-                            };
-                            lfsUnlock.Items.Add(unlockRemote);
-                        }
-                    }
-                    lfs.Items.Add(lfsUnlock);
-
-                    menu.Items.Add(lfs);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                }
-
-                if (ai != null)
-                {
-                    menu.Items.Add(ai);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                }
-
-                if (selection.IsSingleFolder)
-                {
-                    var history = new MenuItem();
-                    history.Header = App.Text("DirHistories");
-                    history.Icon = this.CreateMenuIcon("Icons.Histories");
-                    history.Click += (_, e) =>
-                    {
-                        this.ShowWindow(new ViewModels.DirHistories(repo, selection.SingleFolderPath));
-                        e.Handled = true;
-                    };
-
-                    menu.Items.Add(history);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                }
-                else if (change.Index is not (Models.ChangeState.Added or Models.ChangeState.Renamed))
-                {
-                    var history = new MenuItem();
-                    history.Header = App.Text("FileHistory");
-                    history.Icon = this.CreateMenuIcon("Icons.Histories");
-                    history.Click += (_, e) =>
-                    {
-                        this.ShowWindow(new ViewModels.FileHistories(repo.FullPath, change.Path));
-                        e.Handled = true;
-                    };
-
-                    var blame = new MenuItem();
-                    blame.Header = App.Text("Blame") + " (HEAD-only)";
-                    blame.Icon = this.CreateMenuIcon("Icons.Blame");
-                    blame.Click += async (_, e) =>
-                    {
-                        var commit = await new Commands.QuerySingleCommit(repo.FullPath, "HEAD").GetResultAsync();
-                        this.ShowWindow(new ViewModels.Blame(repo.FullPath, change.Path, commit));
-                        e.Handled = true;
-                    };
-
-                    menu.Items.Add(history);
-                    menu.Items.Add(blame);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                }
-
-                TryToAddCustomActionsToContextMenu(repo, menu, change.Path);
-
-                var copyPath = new MenuItem();
-                copyPath.Header = App.Text("CopyPath");
-                copyPath.Icon = this.CreateMenuIcon("Icons.Copy");
-                copyPath.Tag = OperatingSystem.IsMacOS() ? "⌘+C" : "Ctrl+C";
-                copyPath.Click += async (_, e) =>
-                {
-                    await this.CopyTextAsync(selection.IsSingleFolder ? selection.SingleFolderPath : change.Path);
-                    e.Handled = true;
-                };
-
-                var copyFullPath = new MenuItem();
-                copyFullPath.Header = App.Text("CopyFullPath");
-                copyFullPath.Icon = this.CreateMenuIcon("Icons.Copy");
-                copyFullPath.Tag = OperatingSystem.IsMacOS() ? "⌘+⇧+C" : "Ctrl+Shift+C";
-                copyFullPath.Click += async (_, e) =>
-                {
-                    var target = selection.IsSingleFolder ? Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath) : path;
-                    await this.CopyTextAsync(target);
-                    e.Handled = true;
-                };
-
-                menu.Items.Add(copyPath);
-                menu.Items.Add(copyFullPath);
-            }
-            else
-            {
-                if (selection.IsSingleFolder)
-                {
-                    var dir = Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath);
-                    var explore = new MenuItem();
-                    explore.IsEnabled = Directory.Exists(dir);
-                    explore.Header = App.Text("RevealFile");
-                    explore.Icon = this.CreateMenuIcon("Icons.Explore");
-                    explore.Click += (_, e) =>
-                    {
-                        Native.OS.OpenInFileManager(dir);
-                        e.Handled = true;
-                    };
-
-                    menu.Items.Add(explore);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                }
-
-                var unstage = new MenuItem();
-                unstage.Header = App.Text("FileCM.UnstageMulti", changes.Count);
-                unstage.Icon = this.CreateMenuIcon("Icons.File.Remove");
-                unstage.Tag = "Enter/Space";
-                unstage.Click += async (_, e) =>
-                {
-                    var next = StagedChangesView.GetNextChangeWithoutSelection();
-                    await vm.UnstageChangesAsync(changes, next);
-                    e.Handled = true;
-                };
-
-                var stash = new MenuItem();
-                stash.Header = App.Text("FileCM.StashMulti", changes.Count);
-                stash.Icon = this.CreateMenuIcon("Icons.Stashes.Add");
-                stash.IsEnabled = !vm.UseAmend;
-                stash.Click += (_, e) =>
-                {
-                    if (repo.CanCreatePopup())
-                        repo.ShowPopup(new ViewModels.StashChanges(repo, changes));
-
-                    e.Handled = true;
-                };
-
-                var patch = new MenuItem();
-                patch.Header = App.Text("FileCM.SaveAsPatch");
-                patch.Icon = this.CreateMenuIcon("Icons.Save");
-                patch.Click += async (_, e) =>
-                {
-                    var storageProvider = TopLevel.GetTopLevel(this)?.StorageProvider;
-                    if (storageProvider == null)
-                        return;
-
-                    var options = new FilePickerSaveOptions();
-                    options.Title = App.Text("FileCM.SaveAsPatch");
-                    options.DefaultExtension = ".patch";
-                    options.FileTypeChoices = [new FilePickerFileType("Patch File") { Patterns = ["*.patch"] }];
-
-                    try
-                    {
-                        var storageFile = await storageProvider.SaveFilePickerAsync(options);
-                        if (storageFile != null)
-                            await vm.SaveChangesToPatchAsync(changes, false, storageFile.Path.LocalPath);
-                    }
-                    catch (Exception exception)
-                    {
-                        repo.SendNotification($"Failed to save as patch: {exception.Message}", true);
-                    }
-
-                    e.Handled = true;
-                };
-
-                menu.Items.Add(unstage);
-                menu.Items.Add(stash);
-                menu.Items.Add(patch);
-
-                if (ai != null)
-                {
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                    menu.Items.Add(ai);
-                }
-
-                if (selection.IsSingleFolder)
-                {
-                    var history = new MenuItem();
-                    history.Header = App.Text("DirHistories");
-                    history.Icon = this.CreateMenuIcon("Icons.Histories");
-                    history.Click += (_, e) =>
-                    {
-                        this.ShowWindow(new ViewModels.DirHistories(repo, selection.SingleFolderPath));
-                        e.Handled = true;
-                    };
-
-                    var copyPath = new MenuItem();
-                    copyPath.Header = App.Text("CopyPath");
-                    copyPath.Icon = this.CreateMenuIcon("Icons.Copy");
-                    copyPath.Tag = OperatingSystem.IsMacOS() ? "⌘+C" : "Ctrl+C";
-                    copyPath.Click += async (_, e) =>
-                    {
-                        await this.CopyTextAsync(selection.SingleFolderPath);
-                        e.Handled = true;
-                    };
-
-                    var copyFullPath = new MenuItem();
-                    copyFullPath.Header = App.Text("CopyFullPath");
-                    copyFullPath.Icon = this.CreateMenuIcon("Icons.Copy");
-                    copyFullPath.Tag = OperatingSystem.IsMacOS() ? "⌘+⇧+C" : "Ctrl+Shift+C";
-                    copyFullPath.Click += async (_, e) =>
-                    {
-                        await this.CopyTextAsync(Native.OS.GetAbsPath(repo.FullPath, selection.SingleFolderPath));
-                        e.Handled = true;
-                    };
-
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                    menu.Items.Add(history);
-                    menu.Items.Add(new MenuItem() { Header = "-" });
-                    menu.Items.Add(copyPath);
-                    menu.Items.Add(copyFullPath);
-                }
-            }
-
-            return menu;
+            return move;
         }
 
         private void TryAddOpenFileToContextMenu(ContextMenu menu, string fullpath)

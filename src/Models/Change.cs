@@ -1,4 +1,4 @@
-﻿namespace SourceGit.Models
+namespace SourceGit.Models
 {
     public enum ChangeViewMode
     {
@@ -39,7 +39,7 @@
         public string ParentSHA { get; set; } = "";
     }
 
-    public class Change
+    public class Change : System.ComponentModel.INotifyPropertyChanged
     {
         public ChangeState Index { get; set; } = ChangeState.None;
         public ChangeState WorkTree { get; set; } = ChangeState.None;
@@ -47,6 +47,21 @@
         public string OriginalPath { get; set; } = "";
         public ChangeDataForAmend DataForAmend { get; set; } = null;
         public ConflictReason ConflictReason { get; set; } = ConflictReason.None;
+
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set
+            {
+                if (_isChecked != value)
+                {
+                    _isChecked = value;
+                    PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(IsChecked)));
+                }
+            }
+        }
+
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
 
         public bool IsConflicted => WorkTree == ChangeState.Conflicted;
         public string ConflictMarker => CONFLICT_MARKERS[(int)ConflictReason];
@@ -113,5 +128,6 @@
             "Both added",
             "Both modified"
         ];
+        private bool _isChecked = true;
     }
 }

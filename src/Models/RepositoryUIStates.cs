@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -260,6 +260,18 @@ namespace SourceGit.Models
             get;
             set;
         } = [];
+
+        public List<Changelist> Changelists
+        {
+            get;
+            set;
+        } = [];
+
+        public string ActiveChangelistId
+        {
+            get;
+            set;
+        } = string.Empty;
 
         public static RepositoryUIStates Load(string gitDir)
         {

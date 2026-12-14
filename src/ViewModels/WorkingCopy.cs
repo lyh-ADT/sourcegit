@@ -1,6 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 
@@ -11,6 +13,32 @@ namespace SourceGit.ViewModels
         public Repository Repository
         {
             get => _repo;
+        }
+
+        public ObservableCollection<Models.Changelist> Changelists { get; } = new ObservableCollection<Models.Changelist>();
+
+        public bool CanRemoveChangelist => Changelists.Count > 1;
+
+        public Models.Changelist ActiveChangelist
+        {
+            get => _activeChangelist;
+            set
+            {
+                if (value == null || ReferenceEquals(value, _activeChangelist) || !Changelists.Contains(value))
+                    return;
+
+                _activeChangelist = value;
+                SaveChangelists();
+                OnPropertyChanged();
+
+                if (!_isLoadingData)
+                {
+                    _isLoadingData = true;
+                    RefreshActiveChangelist(null);
+                    _isLoadingData = false;
+                    UpdateDetail();
+                }
+            }
         }
 
         public bool IncludeUntracked
@@ -48,18 +76,6 @@ namespace SourceGit.ViewModels
         {
             get => _inProgressContext;
             private set => SetProperty(ref _inProgressContext, value);
-        }
-
-        public bool IsStaging
-        {
-            get => _isStaging;
-            private set => SetProperty(ref _isStaging, value);
-        }
-
-        public bool IsUnstaging
-        {
-            get => _isUnstaging;
-            private set => SetProperty(ref _isUnstaging, value);
         }
 
         public bool IsCommitting
@@ -109,10 +125,6 @@ namespace SourceGit.ViewModels
                         CommitMessage = string.Empty;
                         ResetAuthor = false;
                     }
-
-                    Staged = GetStagedChanges(_cached);
-                    VisibleStaged = GetVisibleChanges(_staged);
-                    SelectedStaged = new(null);
                 }
             }
         }
@@ -133,10 +145,11 @@ namespace SourceGit.ViewModels
                     if (_isLoadingData)
                         return;
 
+                    _isLoadingData = true;
                     VisibleUnstaged = GetVisibleChanges(_unstaged);
-                    VisibleStaged = GetVisibleChanges(_staged);
                     SelectedUnstaged = new(null);
-                    SelectedStaged = new(null);
+                    _isLoadingData = false;
+                    UpdateDetail();
                 }
             }
         }
@@ -161,34 +174,15 @@ namespace SourceGit.ViewModels
             }
         }
 
-        public List<Models.Change> Staged
-        {
-            get => _staged;
-            private set
-            {
-                if (SetProperty(ref _staged, value))
-                    OnPropertyChanged(nameof(StagedCountInfo));
-            }
-        }
-
-        public List<Models.Change> VisibleStaged
-        {
-            get => _visibleStaged;
-            private set
-            {
-                if (SetProperty(ref _visibleStaged, value))
-                    OnPropertyChanged(nameof(StagedCountInfo));
-            }
-        }
+        /// <summary>
+        ///     Kept for AI commit-message helpers and templates. These are the files checked
+        ///     for the next commit in the active changelist.
+        /// </summary>
+        public List<Models.Change> Staged => GetCheckedChanges();
 
         public string UnstagedCountInfo
         {
             get => string.IsNullOrEmpty(_filter) ? $"({_unstaged.Count})" : $"({_visibleUnstaged.Count}/{_unstaged.Count})";
-        }
-
-        public string StagedCountInfo
-        {
-            get => string.IsNullOrEmpty(_filter) ? $"({_staged.Count})" : $"({_visibleStaged.Count}/{_staged.Count})";
         }
 
         public ChangeSelection SelectedUnstaged
@@ -198,35 +192,6 @@ namespace SourceGit.ViewModels
             {
                 if (SetProperty(ref _selectedUnstaged, value))
                 {
-                    if (value is { Count: > 0 })
-                    {
-                        _isLoadingData = true;
-                        if (_selectedStaged is { Count: > 0 })
-                            SelectedStaged = new(null);
-                        _isLoadingData = false;
-                    }
-
-                    if (!_isLoadingData)
-                        UpdateDetail();
-                }
-            }
-        }
-
-        public ChangeSelection SelectedStaged
-        {
-            get => _selectedStaged;
-            set
-            {
-                if (SetProperty(ref _selectedStaged, value))
-                {
-                    if (value is { Count: > 0 })
-                    {
-                        _isLoadingData = true;
-                        if (_selectedUnstaged is { Count: > 0 })
-                            SelectedUnstaged = new(null);
-                        _isLoadingData = false;
-                    }
-
                     if (!_isLoadingData)
                         UpdateDetail();
                 }
@@ -248,232 +213,179 @@ namespace SourceGit.ViewModels
         public WorkingCopy(Repository repo)
         {
             _repo = repo;
+
+            var states = repo.UIStates;
+            var source = states.Changelists ?? new List<Models.Changelist>();
+            foreach (var cl in source)
+            {
+                MakeChangelistValid(cl, false);
+                Changelists.Add(cl);
+            }
+
+            EnsureChangelistsValid();
+
+            var activeId = states.ActiveChangelistId;
+            _activeChangelist = Changelists.FirstOrDefault(x => x.Id.Equals(activeId, StringComparison.Ordinal)) ?? Changelists[0];
         }
 
         public void SetData(List<Models.Change> changes)
         {
-            if (!IsChanged(_cached, changes))
+            // Remember checkbox state before rebuilding the combined list.
+            foreach (var c in _allChanges)
+                _checkedByPath[c.Path] = c.IsChecked;
+
+            var combined = BuildCombinedChanges(changes);
+            foreach (var c in combined)
             {
-                if (_useAmend)
-                {
-                    var testStaged = GetStagedChanges(_cached);
-                    if (IsChanged(_staged, testStaged))
-                    {
-                        var visibleStagedNew = GetVisibleChanges(testStaged);
-                        var selectedStagedNew = new List<Models.Change>();
+                if (_checkedByPath.TryGetValue(c.Path, out var isChecked))
+                    c.IsChecked = isChecked;
+                else
+                    _checkedByPath[c.Path] = c.IsChecked;
+            }
 
-                        if (_selectedStaged is { Count: > 0 })
-                        {
-                            var set = new HashSet<string>();
-                            foreach (var c in _selectedStaged.Changes)
-                                set.Add(c.Path);
-
-                            foreach (var c in visibleStagedNew)
-                            {
-                                if (set.Contains(c.Path))
-                                    selectedStagedNew.Add(c);
-                            }
-                        }
-
-                        _isLoadingData = true;
-                        Staged = testStaged;
-                        VisibleStaged = visibleStagedNew;
-                        SelectedStaged = new(selectedStagedNew);
-                        _isLoadingData = false;
-                    }
-                }
-
-                HasUnsolvedConflicts = _cached.Find(x => x.IsConflicted) != null;
+            if (_allChanges.Count == combined.Count && !IsChanged(_allChanges, combined))
+            {
                 UpdateInProgressState();
-                UpdateDetail();
                 return;
             }
 
-            var lastSelectedUnstaged = new HashSet<string>();
+            var selectedPaths = new HashSet<string>();
             if (_selectedUnstaged is { Count: > 0 })
             {
                 foreach (var c in _selectedUnstaged.Changes)
-                    lastSelectedUnstaged.Add(c.Path);
+                    selectedPaths.Add(c.Path);
             }
 
-            var unstaged = new List<Models.Change>();
-            var visibleUnstaged = new List<Models.Change>();
-            var selectedUnstaged = new List<Models.Change>();
-            var noFilter = string.IsNullOrEmpty(_filter);
-            var conflicts = new List<Models.Change>();
-            var canSwitchDirectly = true;
-            foreach (var c in changes)
-            {
-                if (c.WorkTree != Models.ChangeState.None)
-                {
-                    unstaged.Add(c);
+            _allChanges = combined;
 
-                    if (c.IsConflicted)
-                        conflicts.Add(c);
+            if (EnsureChangelistsValid())
+                SaveChangelists();
 
-                    if (noFilter || c.Path.Contains(_filter, StringComparison.OrdinalIgnoreCase))
-                    {
-                        visibleUnstaged.Add(c);
-                        if (lastSelectedUnstaged.Contains(c.Path))
-                            selectedUnstaged.Add(c);
-                    }
-                }
-
-                if (!canSwitchDirectly)
-                    continue;
-
-                if (c.WorkTree == Models.ChangeState.Untracked || c.Index == Models.ChangeState.Added)
-                    continue;
-
-                canSwitchDirectly = false;
-            }
-
-            var staged = GetStagedChanges(changes);
-            var visibleStaged = GetVisibleChanges(staged);
-            var selectedStaged = new List<Models.Change>();
-            if (_selectedStaged is { Count: > 0 })
-            {
-                var set = new HashSet<string>();
-                foreach (var c in _selectedStaged.Changes)
-                    set.Add(c.Path);
-
-                foreach (var c in visibleStaged)
-                {
-                    if (set.Contains(c.Path))
-                        selectedStaged.Add(c);
-                }
-            }
-
-            if (selectedUnstaged.Count == 0 && selectedStaged.Count == 0 && conflicts.Count > 0)
-            {
-                var firstConflict = FindFirstConflict(conflicts);
-                selectedUnstaged.Add(firstConflict);
-            }
+            SyncChangelistAssignments(combined);
+            UpdateStatusFlags();
 
             _isLoadingData = true;
-            _cached = changes;
-            HasUnsolvedConflicts = conflicts.Count > 0;
-            CanSwitchBranchDirectly = canSwitchDirectly;
-            VisibleUnstaged = visibleUnstaged;
-            VisibleStaged = visibleStaged;
-            Unstaged = unstaged;
-            Staged = staged;
-            SelectedUnstaged = new(selectedUnstaged);
-            SelectedStaged = new(selectedStaged);
+            RefreshActiveChangelist(selectedPaths);
             _isLoadingData = false;
+
+            // Surface the first conflict so that it is visible even when it belongs to
+            // another changelist.
+            if (_selectedUnstaged is not { Count: > 0 } && _allChanges.Exists(x => x.IsConflicted))
+            {
+                var conflict = GetActiveChangelistChanges().Find(x => x.IsConflicted) ??
+                    _allChanges.Find(x => x.IsConflicted);
+
+                if (conflict != null)
+                {
+                    var owner = FindChangelistContaining(conflict.Path);
+                    if (owner != null && !ReferenceEquals(owner, _activeChangelist))
+                    {
+                        _activeChangelist = owner;
+                        _repo.UIStates.ActiveChangelistId = owner.Id;
+                        OnPropertyChanged(nameof(ActiveChangelist));
+                        _isLoadingData = true;
+                        RefreshActiveChangelist(null);
+                        _isLoadingData = false;
+                    }
+
+                    _isLoadingData = true;
+                    SelectedUnstaged = new(new List<Models.Change> { conflict });
+                    _isLoadingData = false;
+                }
+            }
 
             UpdateInProgressState();
             UpdateDetail();
         }
 
-        public async Task StageChangesAsync(List<Models.Change> changes, Models.Change next)
+        public void CreateChangelist()
         {
-            var canStaged = await GetCanStageChangesAsync(changes);
-            var count = canStaged.Count;
-            if (count == 0)
-                return;
-
-            IsStaging = true;
-
-            try
+            var index = 1;
+            string name;
+            do
             {
-                using var lockWatcher = _repo.LockWatcher();
-
-                var log = _repo.CreateLog("Stage");
-                var pathSpecFile = Path.GetTempFileName();
-                await using (var writer = new StreamWriter(pathSpecFile))
-                {
-                    foreach (var c in canStaged)
-                        await writer.WriteLineAsync(c.Path);
-                }
-
-                var succ = await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-                File.Delete(pathSpecFile);
-                log.Complete();
-
-                if (succ)
-                {
-                    _selectedUnstaged = new(next != null ? new List<Models.Change> { next } : null);
-                    _repo.MarkWorkingCopyDirtyManually();
-                }
+                name = App.Text("WorkingCopy.Changelist.NewName", index++);
             }
-            finally
+            while (Changelists.FirstOrDefault(x => x.Name.Equals(name, StringComparison.Ordinal)) != null);
+
+            var changelist = new Models.Changelist()
             {
-                IsStaging = false;
-            }
+                Id = Guid.NewGuid().ToString("N"),
+                Name = name,
+            };
+
+            Changelists.Add(changelist);
+            ActiveChangelist = changelist;
+            SaveChangelists();
+            OnPropertyChanged(nameof(CanRemoveChangelist));
         }
 
-        public async Task UnstageChangesAsync(List<Models.Change> changes, Models.Change next)
+        public void RemoveChangelist()
         {
-            var count = changes.Count;
-            if (count == 0)
+            if (Changelists.Count <= 1)
                 return;
 
-            IsUnstaging = true;
-
-            try
+            var target = Changelists.FirstOrDefault(x => !ReferenceEquals(x, _activeChangelist)) ?? Changelists[0];
+            foreach (var path in _activeChangelist.Files)
             {
-                using var lockWatcher = _repo.LockWatcher();
+                if (!target.Files.Contains(path))
+                    target.Files.Add(path);
+            }
 
-                var log = _repo.CreateLog("Unstage");
-                var succ = false;
-                if (_useAmend)
+            var removed = _activeChangelist;
+            Changelists.Remove(removed);
+            _activeChangelist = null;
+            ActiveChangelist = target;
+            SaveChangelists();
+            OnPropertyChanged(nameof(CanRemoveChangelist));
+        }
+
+        public void MoveChangesToChangelist(List<Models.Change> changes, Models.Changelist target)
+        {
+            if (changes == null || target == null || !Changelists.Contains(target))
+                return;
+
+            var dirty = false;
+            foreach (var change in changes)
+            {
+                foreach (var cl in Changelists)
                 {
-                    log.AppendLine("$ git update-index --index-info ");
-                    succ = await new Commands.UpdateIndexInfo(_repo.FullPath, changes).ExecAsync();
+                    if (cl.Files.Remove(change.Path))
+                        dirty = true;
+                    if (!string.IsNullOrEmpty(change.OriginalPath) && cl.Files.Remove(change.OriginalPath))
+                        dirty = true;
                 }
-                else
+
+                if (!target.Files.Contains(change.Path))
                 {
-                    var pathSpecFile = Path.GetTempFileName();
-                    await using (var writer = new StreamWriter(pathSpecFile))
+                    target.Files.Add(change.Path);
+                    dirty = true;
+                }
+            }
+
+            if (!dirty)
+                return;
+
+            SaveChangelists();
+
+            if (!ReferenceEquals(target, _activeChangelist))
+            {
+                // The moved files are no longer visible in the current changelist.
+                var selectedPaths = new HashSet<string>();
+                if (_selectedUnstaged is { Count: > 0 })
+                {
+                    foreach (var c in _selectedUnstaged.Changes)
                     {
-                        foreach (var c in changes)
-                        {
-                            await writer.WriteLineAsync(c.Path);
-                            if (c.Index == Models.ChangeState.Renamed)
-                                await writer.WriteLineAsync(c.OriginalPath);
-                        }
+                        if (!changes.Contains(c))
+                            selectedPaths.Add(c.Path);
                     }
-
-                    succ = await new Commands.Reset(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
-                    File.Delete(pathSpecFile);
                 }
-                log.Complete();
 
-                if (succ)
-                {
-                    _selectedStaged = new(next != null ? new List<Models.Change> { next } : null);
-                    _repo.MarkWorkingCopyDirtyManually();
-                }
+                _isLoadingData = true;
+                RefreshActiveChangelist(selectedPaths);
+                _isLoadingData = false;
+                UpdateDetail();
             }
-            finally
-            {
-                IsUnstaging = false;
-            }
-        }
-
-        public async Task SaveChangesToPatchAsync(List<Models.Change> changes, bool isUnstaged, string saveTo)
-        {
-            var succ = await Commands.SaveChangesAsPatch.ProcessLocalChangesAsync(_repo.FullPath, changes, isUnstaged, saveTo);
-            if (succ)
-                _repo.SendNotification(App.Text("SaveAsPatchSuccess"));
-        }
-
-        public void DiscardAllChanges()
-        {
-            if (_repo.CanCreatePopup())
-                _repo.ShowPopup(new Discard(_repo));
-        }
-
-        public void Discard(List<Models.Change> changes, Models.Change next)
-        {
-            if (_repo.CanCreatePopup())
-                _repo.ShowPopup(new Discard(_repo, changes, next));
-        }
-
-        public void ClearFilter()
-        {
-            Filter = string.Empty;
         }
 
         public async Task UseTheirsAsync(List<Models.Change> changes)
@@ -573,9 +485,45 @@ namespace SourceGit.ViewModels
             return await new Commands.MergeTool(_repo.FullPath, change?.Path).OpenAsync();
         }
 
-        public void UseExternalDiffTool(Models.Change change, bool isUnstaged)
+        public async Task MarkResolvedAsync(List<Models.Change> changes)
         {
-            new Commands.DiffTool(_repo.FullPath, new Models.DiffOption(change, isUnstaged)).Open();
+            var paths = new List<string>();
+            foreach (var change in changes)
+            {
+                if (!change.IsConflicted)
+                    continue;
+
+                // Delete/modify and similar conflicts must be resolved by explicitly
+                // choosing one side (Use Mine/Theirs). Only text conflicts that the user
+                // edited (or generated with the built-in merge editor) can be marked as
+                // resolved directly.
+                if (change.ConflictReason is not (Models.ConflictReason.BothAdded or Models.ConflictReason.BothModified))
+                    continue;
+
+                var state = await new Commands.QueryConflictFileState(_repo.FullPath, change).GetResultAsync();
+                if (state == Models.ConflictFileState.Resolved)
+                    paths.Add(change.Path);
+            }
+
+            if (paths.Count == 0)
+            {
+                _repo.SendNotification("No manually resolved text conflict was selected!", true);
+                return;
+            }
+
+            using var lockWatcher = _repo.LockWatcher();
+            var log = _repo.CreateLog("Mark Resolved");
+            var pathSpecFile = Path.GetTempFileName();
+            await File.WriteAllLinesAsync(pathSpecFile, paths);
+            await new Commands.Add(_repo.FullPath, pathSpecFile).Use(log).ExecAsync();
+            File.Delete(pathSpecFile);
+            log.Complete();
+            _repo.MarkWorkingCopyDirtyManually();
+        }
+
+        public void UseExternalDiffTool(Models.Change change)
+        {
+            new Commands.DiffTool(_repo.FullPath, Models.DiffOption.Combined(change)).Open();
         }
 
         public async Task ContinueMergeAsync()
@@ -644,7 +592,7 @@ namespace SourceGit.ViewModels
 
         public void ApplyCommitMessageTemplate(Models.CommitTemplate tmpl)
         {
-            CommitMessage = tmpl.Apply(_repo.CurrentBranch, _staged);
+            CommitMessage = tmpl.Apply(_repo.CurrentBranch, GetCheckedChanges());
         }
 
         public async Task ClearCommitMessageHistoryAsync()
@@ -654,7 +602,7 @@ namespace SourceGit.ViewModels
                 _repo.UIStates.RecentCommitMessages.Clear();
         }
 
-        public async Task CommitAsync(bool autoStage, bool autoPush)
+        public async Task CommitAsync(bool autoPush)
         {
             if (string.IsNullOrWhiteSpace(_commitMessage))
                 return;
@@ -665,11 +613,19 @@ namespace SourceGit.ViewModels
                 return;
             }
 
-            if (autoStage && HasUnsolvedConflicts)
+            if (InProgressContext != null)
             {
-                _repo.SendNotification("Repository has unsolved conflict(s). Auto-stage and commit is disabled!", true);
+                _repo.SendNotification("An operation is in progress. Please continue or abort it first!", true);
                 return;
             }
+
+            if (HasUnsolvedConflicts)
+            {
+                _repo.SendNotification("Unsolved conflict(s) must be resolved before committing!", true);
+                return;
+            }
+
+            var selected = GetCheckedChanges();
 
             if (_repo.CurrentBranch is { IsDetachedHead: true })
             {
@@ -679,41 +635,19 @@ namespace SourceGit.ViewModels
                     return;
             }
 
-            if (!string.IsNullOrEmpty(_filter) && _staged.Count > _visibleStaged.Count)
+            if (selected.Count == 0 && !_useAmend)
             {
-                var msg = App.Text("WorkingCopy.ConfirmCommitWithFilter", _staged.Count, _visibleStaged.Count, _staged.Count - _visibleStaged.Count);
-                var sure = await App.AskConfirmAsync(msg);
+                var sure = await App.AskConfirmAsync(App.Text("ConfirmEmptyCommit.NoLocalChanges"));
                 if (!sure)
                     return;
-            }
-
-            if (!_useAmend)
-            {
-                if ((!autoStage && _staged.Count == 0) || (autoStage && _cached.Count == 0))
-                {
-                    var rs = await App.AskConfirmEmptyCommitAsync(_cached.Count > 0, _selectedUnstaged is { Count: > 0 });
-                    if (rs == Models.ConfirmEmptyCommitResult.Cancel)
-                        return;
-
-                    if (rs == Models.ConfirmEmptyCommitResult.StageAllAndCommit)
-                        autoStage = true;
-                    else if (rs == Models.ConfirmEmptyCommitResult.StageSelectedAndCommit)
-                        await StageChangesAsync(_selectedUnstaged.Changes, null);
-                }
             }
 
             using var lockWatcher = _repo.LockWatcher();
             IsCommitting = true;
             _repo.UIStates.AddRecentCommitMessage(_commitMessage);
 
-            if (autoStage && _unstaged.Count > 0)
-                await StageChangesAsync(_unstaged, null);
-
             var log = _repo.CreateLog("Commit");
-            var succ = await new Commands.Commit(_repo.FullPath, _commitMessage, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor)
-                    .Use(log)
-                    .RunAsync();
-
+            var succ = await CommitSelectedAsync(selected, log);
             log.Complete();
 
             if (succ)
@@ -736,8 +670,115 @@ namespace SourceGit.ViewModels
             }
 
             _repo.MarkBranchesDirtyManually();
-            _repo.RefreshSubmodules(); // Committing will not change submodule's HEAD (stage already changes it), So we need refresh submodules here manually.
+            _repo.RefreshSubmodules();
             IsCommitting = false;
+
+            if (succ)
+                _repo.MarkWorkingCopyDirtyManually();
+        }
+
+        public void DiscardAllChanges()
+        {
+            if (_repo.CanCreatePopup())
+                _repo.ShowPopup(new Discard(_repo));
+        }
+
+        public void Discard(List<Models.Change> changes, Models.Change next)
+        {
+            if (_repo.CanCreatePopup())
+                _repo.ShowPopup(new Discard(_repo, changes, next));
+        }
+
+        public void ClearFilter()
+        {
+            Filter = string.Empty;
+        }
+
+        public void PersistChangelists()
+        {
+            SaveChangelists();
+        }
+
+        private async Task<bool> CommitSelectedAsync(List<Models.Change> selected, CommandLog log)
+        {
+            var paths = new List<string>();
+            foreach (var change in selected)
+            {
+                if (!paths.Contains(change.Path))
+                    paths.Add(change.Path);
+                if (!string.IsNullOrEmpty(change.OriginalPath) && !paths.Contains(change.OriginalPath))
+                    paths.Add(change.OriginalPath);
+            }
+
+            var indexFile = Path.Combine(Path.GetTempPath(), $"sourcegit-index-{Guid.NewGuid():N}");
+            var pathSpecFile = string.Empty;
+            const string INDEX_ENV = "GIT_INDEX_FILE";
+
+            try
+            {
+                var head = await new Commands.QuerySingleCommit(_repo.FullPath, "HEAD").GetResultAsync();
+
+                var readTree = new Commands.ReadTree(_repo.FullPath, head == null);
+                readTree.EnvironmentVariables[INDEX_ENV] = indexFile;
+                if (!await readTree.Use(log).ExecAsync())
+                    return false;
+
+                if (paths.Count > 0)
+                {
+                    pathSpecFile = Path.GetTempFileName();
+                    await File.WriteAllLinesAsync(pathSpecFile, paths);
+
+                    var add = new Commands.Add(_repo.FullPath, pathSpecFile);
+                    add.EnvironmentVariables[INDEX_ENV] = indexFile;
+                    if (!await add.Use(log).ExecAsync())
+                        return false;
+                }
+
+                var commit = new Commands.Commit(_repo.FullPath, _commitMessage, EnableSignOff, NoVerifyOnCommit, _useAmend, _resetAuthor);
+                commit.EnvironmentVariables[INDEX_ENV] = indexFile;
+                var succ = await commit.Use(log).RunAsync();
+                if (!succ)
+                    return false;
+
+                // The real index was intentionally left untouched during the commit. Only
+                // update the committed paths so that unrelated staged/unstaged changes stay
+                // exactly as they were.
+                if (paths.Count > 0)
+                {
+                    var resetSpecFile = Path.GetTempFileName();
+                    await File.WriteAllLinesAsync(resetSpecFile, paths);
+                    await new Commands.Reset(_repo.FullPath, resetSpecFile).Use(log).ExecAsync();
+                    File.Delete(resetSpecFile);
+                }
+
+                RemoveCommittedPaths(paths);
+                return true;
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(pathSpecFile) && File.Exists(pathSpecFile))
+                    File.Delete(pathSpecFile);
+
+                if (File.Exists(indexFile))
+                    File.Delete(indexFile);
+            }
+        }
+
+        private void RemoveCommittedPaths(List<string> paths)
+        {
+            var dirty = false;
+            foreach (var path in paths)
+            {
+                _checkedByPath.Remove(path);
+                foreach (var cl in Changelists)
+                {
+                    if (cl.Files.Remove(path))
+                        dirty = true;
+                }
+            }
+
+            if (dirty)
+                SaveChangelists();
         }
 
         private List<Models.Change> GetVisibleChanges(List<Models.Change> changes)
@@ -746,7 +787,6 @@ namespace SourceGit.ViewModels
                 return changes;
 
             var visible = new List<Models.Change>();
-
             foreach (var c in changes)
             {
                 if (c.Path.Contains(_filter, StringComparison.OrdinalIgnoreCase))
@@ -756,60 +796,269 @@ namespace SourceGit.ViewModels
             return visible;
         }
 
-        private async Task<List<Models.Change>> GetCanStageChangesAsync(List<Models.Change> changes)
+        private List<Models.Change> GetActiveChangelistChanges()
         {
-            if (!HasUnsolvedConflicts)
-                return changes;
+            var active = _activeChangelist;
+            if (active == null)
+                return new List<Models.Change>();
 
-            var outs = new List<Models.Change>();
+            var files = new HashSet<string>(active.Files, StringComparer.Ordinal);
+            var changes = new List<Models.Change>();
+            foreach (var c in _allChanges)
+            {
+                if (files.Contains(c.Path) || (!string.IsNullOrEmpty(c.OriginalPath) && files.Contains(c.OriginalPath)))
+                    changes.Add(c);
+            }
+
+            return changes;
+        }
+
+        private List<Models.Change> GetCheckedChanges()
+        {
+            var changes = GetActiveChangelistChanges();
+            var checkedChanges = new List<Models.Change>();
+            foreach (var c in changes)
+            {
+                if (c.IsChecked)
+                    checkedChanges.Add(c);
+            }
+
+            return checkedChanges;
+        }
+
+        private void RefreshActiveChangelist(HashSet<string> selectedPaths)
+        {
+            var active = GetActiveChangelistChanges();
+            var visible = GetVisibleChanges(active);
+            var selected = new List<Models.Change>();
+
+            if (selectedPaths is { Count: > 0 })
+            {
+                foreach (var c in visible)
+                {
+                    if (selectedPaths.Contains(c.Path))
+                        selected.Add(c);
+                }
+            }
+
+            Unstaged = active;
+            VisibleUnstaged = visible;
+            SelectedUnstaged = new(selected);
+        }
+
+        private void UpdateStatusFlags()
+        {
+            HasUnsolvedConflicts = _allChanges.Exists(x => x.IsConflicted);
+
+            var canSwitchDirectly = true;
+            foreach (var c in _allChanges)
+            {
+                if (c.WorkTree == Models.ChangeState.Untracked || c.WorkTree == Models.ChangeState.Added)
+                    continue;
+
+                canSwitchDirectly = false;
+                break;
+            }
+
+            CanSwitchBranchDirectly = canSwitchDirectly;
+        }
+
+        private static List<Models.Change> BuildCombinedChanges(List<Models.Change> changes)
+        {
+            var combined = new List<Models.Change>();
             foreach (var c in changes)
             {
                 if (c.IsConflicted)
                 {
-                    if (c.ConflictReason is Models.ConflictReason.BothAdded or Models.ConflictReason.BothModified)
+                    combined.Add(new Models.Change()
                     {
-                        var state = await new Commands.QueryConflictFileState(_repo.FullPath, c).GetResultAsync();
-                        if (state != Models.ConflictFileState.Resolved)
-                            continue;
-                    }
-                    else
+                        Path = c.Path,
+                        OriginalPath = c.OriginalPath,
+                        ConflictReason = c.ConflictReason,
+                        WorkTree = Models.ChangeState.Conflicted,
+                        Index = Models.ChangeState.None,
+                    });
+                    continue;
+                }
+
+                Models.ChangeState state;
+                if (c.Index == Models.ChangeState.Added && c.WorkTree == Models.ChangeState.Deleted)
+                    continue; // added in index but removed from worktree: no net change against HEAD
+                else if (c.Index == Models.ChangeState.Added)
+                    state = Models.ChangeState.Added;
+                else if (c.Index is Models.ChangeState.Renamed or Models.ChangeState.Copied)
+                    state = c.Index;
+                else if (c.WorkTree != Models.ChangeState.None)
+                    state = c.WorkTree;
+                else
+                    state = c.Index;
+
+                if (state == Models.ChangeState.None)
+                    continue;
+
+                combined.Add(new Models.Change()
+                {
+                    Path = c.Path,
+                    OriginalPath = c.OriginalPath,
+                    WorkTree = state,
+                    Index = Models.ChangeState.None,
+                });
+            }
+
+            return combined;
+        }
+
+        private Models.Changelist FindChangelistContaining(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return null;
+
+            foreach (var cl in Changelists)
+            {
+                if (cl.Files.Contains(path))
+                    return cl;
+            }
+
+            return null;
+        }
+
+        private void SyncChangelistAssignments(List<Models.Change> changes)
+        {
+            var dirty = false;
+            foreach (var change in changes)
+            {
+                var oldPath = change.OriginalPath;
+                var newPath = change.Path;
+                var host = string.IsNullOrEmpty(oldPath)
+                    ? FindChangelistContaining(newPath)
+                    : FindChangelistContaining(oldPath) ?? FindChangelistContaining(newPath);
+
+                if (host == null)
+                    host = _activeChangelist;
+
+                if (!string.IsNullOrEmpty(oldPath) && !oldPath.Equals(newPath, StringComparison.Ordinal))
+                {
+                    foreach (var cl in Changelists)
                     {
-                        continue;
+                        if (cl.Files.Remove(oldPath))
+                            dirty = true;
                     }
                 }
 
-                outs.Add(c);
+                foreach (var cl in Changelists)
+                {
+                    if (!ReferenceEquals(cl, host) && cl.Files.Remove(newPath))
+                        dirty = true;
+                }
+
+                if (!host.Files.Contains(newPath))
+                {
+                    host.Files.Add(newPath);
+                    dirty = true;
+                }
             }
 
-            return outs;
+            if (dirty)
+                SaveChangelists();
         }
 
-        private List<Models.Change> GetStagedChanges(List<Models.Change> cached)
+        private bool EnsureChangelistsValid()
         {
-            if (_useAmend)
+            var dirty = false;
+
+            if (Changelists.Count == 0)
             {
-                var changes = new Commands.QueryStagedChangesWithAmend(_repo.FullPath).GetResult();
-                changes.Sort((l, r) => Models.NumericSort.Compare(l.Path, r.Path));
-                return changes;
+                Changelists.Add(new Models.Changelist()
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Name = App.Text("WorkingCopy.Changelist.DefaultName"),
+                });
+                dirty = true;
             }
 
-            var rs = new List<Models.Change>();
-            foreach (var c in cached)
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var cl in Changelists)
             {
-                if (c.Index != Models.ChangeState.None)
-                    rs.Add(c);
+                if (MakeChangelistValid(cl, true))
+                    dirty = true;
+
+                if (!ids.Add(cl.Id))
+                {
+                    cl.Id = Guid.NewGuid().ToString("N");
+                    ids.Add(cl.Id);
+                    dirty = true;
+                }
             }
-            return rs;
+
+            if (_activeChangelist == null || !Changelists.Contains(_activeChangelist))
+            {
+                _activeChangelist = Changelists.FirstOrDefault(x => x.Id.Equals(_repo.UIStates.ActiveChangelistId, StringComparison.Ordinal)) ?? Changelists[0];
+                OnPropertyChanged(nameof(ActiveChangelist));
+                dirty = true;
+            }
+
+            return dirty;
+        }
+
+        private static bool MakeChangelistValid(Models.Changelist cl, bool fix)
+        {
+            var changed = false;
+            if (string.IsNullOrEmpty(cl.Id))
+            {
+                if (fix)
+                    cl.Id = Guid.NewGuid().ToString("N");
+                changed = true;
+            }
+
+            if (cl.Files == null)
+            {
+                if (fix)
+                    cl.Files = new List<string>();
+                changed = true;
+            }
+
+            if (string.IsNullOrWhiteSpace(cl.Name))
+            {
+                if (fix)
+                    cl.Name = App.Text("WorkingCopy.Changelist.DefaultName");
+                changed = true;
+            }
+
+            return changed;
+        }
+
+        private void SaveChangelists()
+        {
+            _repo.UIStates.Changelists = new List<Models.Changelist>(Changelists);
+            _repo.UIStates.ActiveChangelistId = _activeChangelist?.Id ?? string.Empty;
+            _repo.UIStates.Save();
+        }
+
+        private bool IsChanged(List<Models.Change> old, List<Models.Change> cur)
+        {
+            if (old.Count != cur.Count)
+                return true;
+
+            for (int idx = 0; idx < old.Count; idx++)
+            {
+                var o = old[idx];
+                var c = cur[idx];
+                if (!o.Path.Equals(c.Path, StringComparison.Ordinal) ||
+                    !o.OriginalPath.Equals(c.OriginalPath, StringComparison.Ordinal) ||
+                    o.WorkTree != c.WorkTree ||
+                    o.ConflictReason != c.ConflictReason)
+                    return true;
+            }
+
+            return false;
         }
 
         private void UpdateDetail()
         {
             if (_selectedUnstaged is { Count: 1, HasFolder: false })
-                SetDetail(_selectedUnstaged.Changes[0], true);
-            else if (_selectedStaged is { Count: 1, HasFolder: false })
-                SetDetail(_selectedStaged.Changes[0], false);
+                SetDetail(_selectedUnstaged.Changes[0]);
             else
-                SetDetail(null, false);
+                SetDetail(null);
         }
 
         private void UpdateInProgressState()
@@ -887,7 +1136,7 @@ namespace SourceGit.ViewModels
                 string.Equals(_autoLoadedCommitMessage, _commitMessage, StringComparison.Ordinal);
         }
 
-        private void SetDetail(Models.Change change, bool isUnstaged)
+        private void SetDetail(Models.Change change)
         {
             if (_isLoadingData)
                 return;
@@ -897,103 +1146,24 @@ namespace SourceGit.ViewModels
             else if (change.IsConflicted)
                 DetailContext = new Conflict(_repo, this, change);
             else
-                DetailContext = new DiffContext(_repo.FullPath, new Models.DiffOption(change, isUnstaged), _detailContext as DiffContext);
-        }
-
-        private bool IsChanged(List<Models.Change> old, List<Models.Change> cur)
-        {
-            if (old.Count != cur.Count)
-                return true;
-
-            for (int idx = 0; idx < old.Count; idx++)
-            {
-                var o = old[idx];
-                var c = cur[idx];
-                if (!o.Path.Equals(c.Path, StringComparison.Ordinal) || o.Index != c.Index || o.WorkTree != c.WorkTree)
-                    return true;
-            }
-
-            return false;
-        }
-
-        private Models.Change FindFirstConflict(List<Models.Change> conflicts)
-        {
-            if (conflicts.Count == 1 || Preferences.Instance.ChangeViewMode != Models.ChangeViewMode.Tree)
-                return conflicts[0];
-
-            var finder = (ChangeInTree l, ChangeInTree r) =>
-            {
-                var lDirs = l.PathSegments.Length - 1;
-                var rDirs = r.PathSegments.Length - 1;
-                if (lDirs == 0)
-                {
-                    if (rDirs == 0)
-                        return Models.NumericSort.Compare(l.PathSegments[0], r.PathSegments[0]) <= 0 ? l : r;
-                    else
-                        return r;
-                }
-                else if (rDirs == 0)
-                {
-                    return l;
-                }
-
-                var min = Math.Min(lDirs, rDirs);
-                for (var idx = 0; idx < min; idx++)
-                {
-                    var cmp = Models.NumericSort.Compare(l.PathSegments[idx], r.PathSegments[idx]);
-                    if (cmp < 0)
-                        return l;
-                    else if (cmp > 0)
-                        return r;
-                }
-
-                if (lDirs == rDirs)
-                    return Models.NumericSort.Compare(l.PathSegments[^1], r.PathSegments[^1]) <= 0 ? l : r;
-
-                return lDirs < rDirs ? r : l;
-            };
-
-            var collection = new List<ChangeInTree>();
-            foreach (var c in conflicts)
-                collection.Add(new ChangeInTree(c));
-
-            var first = collection[0];
-            for (var idx = 1; idx < collection.Count; idx++)
-                first = finder(first, collection[idx]);
-
-            return first.Change;
-        }
-
-        private class ChangeInTree
-        {
-            public Models.Change Change { get; set; }
-            public string[] PathSegments { get; set; }
-
-            public ChangeInTree(Models.Change change)
-            {
-                Change = change;
-                PathSegments = change.Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            }
+                DetailContext = new DiffContext(_repo.FullPath, Models.DiffOption.Combined(change), _detailContext as DiffContext);
         }
 
         private Repository _repo = null;
         private bool _isLoadingData = false;
-        private bool _isStaging = false;
-        private bool _isUnstaging = false;
         private bool _isCommitting = false;
         private bool _useAmend = false;
         private bool _resetAuthor = false;
         private bool _hasRemotes = false;
-        private List<Models.Change> _cached = [];
-        private List<Models.Change> _unstaged = [];
-        private List<Models.Change> _visibleUnstaged = [];
-        private List<Models.Change> _staged = [];
-        private List<Models.Change> _visibleStaged = [];
+        private List<Models.Change> _allChanges = new List<Models.Change>();
+        private List<Models.Change> _unstaged = new List<Models.Change>();
+        private List<Models.Change> _visibleUnstaged = new List<Models.Change>();
         private ChangeSelection _selectedUnstaged = new(null);
-        private ChangeSelection _selectedStaged = new(null);
         private object _detailContext = null;
         private string _filter = string.Empty;
         private string _commitMessage = string.Empty;
+        private Models.Changelist _activeChangelist = null;
+        private readonly Dictionary<string, bool> _checkedByPath = new Dictionary<string, bool>();
 
         private bool _hasUnsolvedConflicts = false;
         private InProgressContext _inProgressContext = null;
