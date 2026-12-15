@@ -172,4 +172,38 @@ public class ChangelistCommitTests
         Assert.Equal(string.Empty, repo.Git("diff", "--cached", "--name-only"));
         Assert.Contains(" M new.txt", repo.StatusLines());
     }
+
+    [Fact]
+    public async Task CommitAsync_PartialContents_WorksForDeletedFiles()
+    {
+        using var repo = new TestRepo();
+        repo.Write("del.txt", "one\ntwo\nthree\n");
+        repo.CommitAll("init");
+        repo.Delete("del.txt");
+
+        var selected = new List<Change>
+        {
+            new() { Path = "del.txt", WorkTree = ChangeState.Deleted },
+        };
+        var partial = new Dictionary<string, byte[]>
+        {
+            ["del.txt"] = Encoding.UTF8.GetBytes("one\nthree\n"),
+        };
+
+        var success = await ChangelistCommit.CommitAsync(
+            repo.Path,
+            selected,
+            "partial delete",
+            false,
+            false,
+            false,
+            false,
+            log: null,
+            partialContents: partial);
+
+        Assert.True(success);
+        Assert.Equal("one\nthree", repo.Git("show", "HEAD:del.txt"));
+        Assert.False(File.Exists(Path.Combine(repo.Path, "del.txt")));
+        Assert.Contains(" D del.txt", repo.StatusLines());
+    }
 }

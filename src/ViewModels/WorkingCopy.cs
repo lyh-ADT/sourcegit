@@ -23,7 +23,7 @@ namespace SourceGit.ViewModels
 
         public bool CanPartiallySelect(Models.Change change)
         {
-            return change != null && !change.IsConflicted && change.WorkTree != Models.ChangeState.Deleted;
+            return change != null && !change.IsConflicted;
         }
 
         public bool IsPartialLineIncluded(Models.Change change, Models.TextDiff diff, Models.TextDiffLine line)
@@ -1098,6 +1098,15 @@ namespace SourceGit.ViewModels
 
                 var target = Models.PartialChangeBuilder.Build(oldContent, diff, state.ExcludedAdditions, state.ExcludedDeletions);
                 var worktreeFile = Path.Combine(_repo.FullPath, change.Path);
+                if (change.WorkTree == Models.ChangeState.Deleted)
+                {
+                    // A partial deletion commits a shortened version of the HEAD file. The
+                    // working tree stays deleted; the remaining deletion is shown afterwards.
+                    plan.PartialContents[change.Path] = target;
+                    plan.PartialPaths.Add(change.Path);
+                    continue;
+                }
+
                 if (!File.Exists(worktreeFile))
                 {
                     plan.Error = $"'{change.Path}' no longer exists in the working tree. Please reselect the hunks/lines and try again.";

@@ -63,6 +63,12 @@ namespace SourceGit.Commands
                         queryMode.EnvironmentVariables[INDEX_ENV] = indexFile;
                         var mode = await queryMode.Use(log).GetResultAsync();
                         if (string.IsNullOrEmpty(mode))
+                        {
+                            // Partially committing a deleted file removes it from the temporary
+                            // index during the full-file add. Recreate the index entry from HEAD.
+                            mode = await new QueryTreeEntryMode(repo, entry.Key).Use(log).GetResultAsync();
+                        }
+                        if (string.IsNullOrEmpty(mode))
                             return false;
 
                         var tmpFile = Path.GetTempFileName();

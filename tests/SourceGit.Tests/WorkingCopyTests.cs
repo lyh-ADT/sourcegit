@@ -273,7 +273,7 @@ public class WorkingCopyTests : IDisposable
 
         Assert.True(wc.GetPartialHunkSelection(change, changedDiff, 0, 2));
         Assert.True(wc.IsPartialLineIncluded(change, changedDiff, changedDiff.Lines[1]));
-        Assert.False(wc.CanPartiallySelect(new Change { Path = "b.txt", WorkTree = ChangeState.Deleted }));
+        Assert.True(wc.CanPartiallySelect(new Change { Path = "b.txt", WorkTree = ChangeState.Deleted }));
         Assert.False(wc.CanPartiallySelect(new Change { Path = "c.txt", WorkTree = ChangeState.Conflicted }));
     }
 
@@ -367,6 +367,29 @@ public class WorkingCopyTests : IDisposable
         Assert.Contains(wc.Staged, change => change.Path == "a.txt");
         Assert.DoesNotContain(wc.Staged, change => change.Path == "b.txt");
         Assert.True(wc.GetPartialHunkSelection(changeA, diffA, 0, diffA.Lines.Count - 1));
+    }
+
+    [Fact]
+    public async Task PartialCommitPlan_SupportsDeletedFiles()
+    {
+        using var repo = new TestRepo();
+        repo.Write("del.txt", "one\ntwo\nthree\n");
+        repo.CommitAll("init");
+        repo.Delete("del.txt");
+
+        var model = new Repository(false, repo.Path, repo.GitDir);
+        var wc = new WorkingCopy(model);
+        var change = new Change { Path = "del.txt", WorkTree = ChangeState.Deleted };
+        var diff = await ReadDiffAsync(repo, change);
+        var deletedTwo = diff.Lines.First(line => line.Type == TextDiffLineType.Deleted && line.Content == "two");
+        wc.TogglePartialLine(change, diff, deletedTwo);
+
+        var plan = await PlanPartialCommitAsync(wc, new List<Change> { change });
+
+        Assert.Null(plan.Error);
+        Assert.Single(plan.Changes);
+        Assert.Equal("two\n", System.Text.Encoding.UTF8.GetString(plan.PartialContents["del.txt"]));
+        Assert.Contains("del.txt", plan.PartialPaths);
     }
 
     private static async Task<TextDiff> ReadDiffAsync(TestRepo repo, Change change)
