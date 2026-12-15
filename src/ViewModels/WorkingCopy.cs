@@ -21,6 +21,134 @@ namespace SourceGit.ViewModels
 
         public bool CanUndoMarkResolved => _resolvedSnapshots.Count > 0;
 
+        public bool CanPartiallySelect(Models.Change change)
+        {
+            return change != null && !change.IsConflicted && change.WorkTree != Models.ChangeState.Deleted;
+        }
+
+        public bool IsPartialLineIncluded(Models.Change change, Models.TextDiff diff, Models.TextDiffLine line)
+        {
+            if (!CanPartiallySelect(change) || line == null || diff == null)
+                return true;
+
+            var selection = FindPartialSelection(change.Path, diff);
+            if (selection == null)
+                return true;
+
+            if (line.Type == Models.TextDiffLineType.Added)
+                return !selection.ExcludedAdditions.Contains(line.NewLineNumber);
+
+            if (line.Type == Models.TextDiffLineType.Deleted)
+                return !selection.ExcludedDeletions.Contains(line.OldLineNumber);
+
+            return true;
+        }
+
+        public bool? GetPartialHunkSelection(Models.Change change, Models.TextDiff diff, int hunkStart, int hunkEnd)
+        {
+            if (!CanPartiallySelect(change) || diff == null)
+                return true;
+
+            var selection = FindPartialSelection(change.Path, diff);
+            var total = 0;
+            var included = 0;
+            for (var i = hunkStart; i <= hunkEnd && i < diff.Lines.Count; i++)
+            {
+                var line = diff.Lines[i];
+                if (line.Type == Models.TextDiffLineType.Added)
+                {
+                    total++;
+                    if (selection == null || !selection.ExcludedAdditions.Contains(line.NewLineNumber))
+                        included++;
+                }
+                else if (line.Type == Models.TextDiffLineType.Deleted)
+                {
+                    total++;
+                    if (selection == null || !selection.ExcludedDeletions.Contains(line.OldLineNumber))
+                        included++;
+                }
+            }
+
+            if (total == 0 || included == total)
+                return true;
+
+            return included == 0 ? false : null;
+        }
+
+        public void TogglePartialHunk(Models.Change change, Models.TextDiff diff, int hunkStart, int hunkEnd)
+        {
+            if (!CanPartiallySelect(change) || diff == null)
+                return;
+
+            var total = 0;
+            var included = 0;
+            for (var i = hunkStart; i <= hunkEnd && i < diff.Lines.Count; i++)
+            {
+                var line = diff.Lines[i];
+                if (line.Type == Models.TextDiffLineType.Added)
+                {
+                    total++;
+                    if (IsPartialLineIncluded(change, diff, line))
+                        included++;
+                }
+                else if (line.Type == Models.TextDiffLineType.Deleted)
+                {
+                    total++;
+                    if (IsPartialLineIncluded(change, diff, line))
+                        included++;
+                }
+            }
+
+            if (total == 0)
+                return;
+
+            var state = GetOrCreatePartialSelection(change, diff);
+            var excludeAll = included == total;
+            for (var i = hunkStart; i <= hunkEnd && i < diff.Lines.Count; i++)
+            {
+                var line = diff.Lines[i];
+                if (line.Type == Models.TextDiffLineType.Added)
+                {
+                    if (excludeAll)
+                        state.ExcludedAdditions.Add(line.NewLineNumber);
+                    else
+                        state.ExcludedAdditions.Remove(line.NewLineNumber);
+                }
+                else if (line.Type == Models.TextDiffLineType.Deleted)
+                {
+                    if (excludeAll)
+                        state.ExcludedDeletions.Add(line.OldLineNumber);
+                    else
+                        state.ExcludedDeletions.Remove(line.OldLineNumber);
+                }
+            }
+
+            CleanupPartialSelection(change.Path, state);
+        }
+
+        public void TogglePartialLine(Models.Change change, Models.TextDiff diff, Models.TextDiffLine line)
+        {
+            if (!CanPartiallySelect(change) || diff == null || line == null)
+                return;
+
+            if (line.Type != Models.TextDiffLineType.Added && line.Type != Models.TextDiffLineType.Deleted)
+                return;
+
+            var state = GetOrCreatePartialSelection(change, diff);
+            if (line.Type == Models.TextDiffLineType.Added)
+            {
+                if (!state.ExcludedAdditions.Remove(line.NewLineNumber))
+                    state.ExcludedAdditions.Add(line.NewLineNumber);
+            }
+            else
+            {
+                if (!state.ExcludedDeletions.Remove(line.OldLineNumber))
+                    state.ExcludedDeletions.Add(line.OldLineNumber);
+            }
+
+            CleanupPartialSelection(change.Path, state);
+        }
+
         public Models.Changelist ActiveChangelist
         {
             get => _activeChangelist;
@@ -732,7 +860,24 @@ namespace SourceGit.ViewModels
             _repo.UIStates.AddRecentCommitMessage(_commitMessage);
 
             var log = _repo.CreateLog("Commit");
-            var succ = await CommitSelectedAsync(selected, log);
+            var plan = selected.Count > 0 ? await PrepareCommitPlanAsync(selected) : new CommitPlan();
+            if (!string.IsNullOrEmpty(plan.Error))
+            {
+                log.Complete();
+                IsCommitting = false;
+                _repo.SendNotification(plan.Error, true);
+                return;
+            }
+
+            if (plan.Changes.Count == 0 && selected.Count > 0 && !_useAmend)
+            {
+                log.Complete();
+                IsCommitting = false;
+                _repo.SendNotification("No hunks or lines are selected for commit!", true);
+                return;
+            }
+
+            var succ = await CommitSelectedAsync(plan, log);
             log.Complete();
 
             if (succ)
@@ -785,20 +930,37 @@ namespace SourceGit.ViewModels
             SaveChangelists();
         }
 
-        private async Task<bool> CommitSelectedAsync(List<Models.Change> selected, CommandLog log)
+        private async Task<bool> CommitSelectedAsync(CommitPlan plan, CommandLog log)
         {
             var succ = await Commands.ChangelistCommit.CommitAsync(
                 _repo.FullPath,
-                selected,
+                plan.Changes,
                 _commitMessage,
                 EnableSignOff,
                 NoVerifyOnCommit,
                 _useAmend,
                 _resetAuthor,
-                log);
+                log,
+                plan.PartialContents);
 
             if (succ)
-                RemoveCommittedPaths(Commands.ChangelistCommit.GetPaths(selected));
+            {
+                foreach (var change in plan.Changes)
+                {
+                    _partialSelections.Remove(change.Path);
+                    if (plan.PartialPaths.Contains(change.Path))
+                    {
+                        // The file still has uncommitted hunks/lines. Keep its checkbox and
+                        // changelist assignment so the remaining changes stay in the same list.
+                        continue;
+                    }
+
+                    var paths = new List<string>() { change.Path };
+                    if (!string.IsNullOrEmpty(change.OriginalPath))
+                        paths.Add(change.OriginalPath);
+                    RemoveCommittedPaths(paths);
+                }
+            }
 
             return succ;
         }
@@ -818,6 +980,139 @@ namespace SourceGit.ViewModels
 
             if (dirty)
                 SaveChangelists();
+        }
+
+        private Models.PartialSelection FindPartialSelection(string path, Models.TextDiff diff)
+        {
+            if (_partialSelections.TryGetValue(path, out var state) &&
+                string.Equals(state.OldHash, diff.OldHash, StringComparison.Ordinal) &&
+                string.Equals(state.NewHash, diff.NewHash, StringComparison.Ordinal))
+                return state;
+
+            return null;
+        }
+
+        private Models.PartialSelection GetOrCreatePartialSelection(Models.Change change, Models.TextDiff diff)
+        {
+            var state = FindPartialSelection(change.Path, diff);
+            if (state != null)
+                return state;
+
+            state = new Models.PartialSelection()
+            {
+                OldHash = diff.OldHash,
+                NewHash = diff.NewHash,
+            };
+            _partialSelections[change.Path] = state;
+            return state;
+        }
+
+        private void CleanupPartialSelection(string path, Models.PartialSelection state)
+        {
+            if (!state.HasExclusions)
+                _partialSelections.Remove(path);
+        }
+
+        private async Task<CommitPlan> PrepareCommitPlanAsync(List<Models.Change> selected)
+        {
+            var plan = new CommitPlan();
+            foreach (var change in selected)
+            {
+                if (!_partialSelections.TryGetValue(change.Path, out _))
+                {
+                    plan.Changes.Add(change);
+                    continue;
+                }
+
+                if (!CanPartiallySelect(change))
+                {
+                    plan.Error = $"The hunk/line selection for '{change.Path}' is no longer valid. Please reopen the file and try again.";
+                    return plan;
+                }
+
+                var latest = await new Commands.Diff(_repo.FullPath, Models.DiffOption.Combined(change), 0, false, false)
+                    .ReadAsync()
+                    .ConfigureAwait(false);
+                var diff = latest?.TextDiff;
+                var state = diff == null ? null : FindPartialSelection(change.Path, diff);
+                if (state == null)
+                {
+                    plan.Error = $"'{change.Path}' changed after its hunks/lines were selected. Please reopen the file, reselect the hunks/lines and try again.";
+                    return plan;
+                }
+
+                var includedAny = false;
+                var excludedAny = false;
+                foreach (var line in diff.Lines)
+                {
+                    if (line.Type == Models.TextDiffLineType.Added)
+                    {
+                        if (state.ExcludedAdditions.Contains(line.NewLineNumber))
+                            excludedAny = true;
+                        else
+                            includedAny = true;
+                    }
+                    else if (line.Type == Models.TextDiffLineType.Deleted)
+                    {
+                        if (state.ExcludedDeletions.Contains(line.OldLineNumber))
+                            excludedAny = true;
+                        else
+                            includedAny = true;
+                    }
+                }
+
+                if (!includedAny && !excludedAny)
+                {
+                    // No changed text lines (for example a mode-only change); use the full file.
+                    plan.Changes.Add(change);
+                    continue;
+                }
+
+                if (!includedAny)
+                    continue;
+
+                plan.Changes.Add(change);
+                if (!excludedAny)
+                    continue;
+
+                byte[] oldContent;
+                if (change.WorkTree == Models.ChangeState.Untracked)
+                {
+                    oldContent = [];
+                }
+                else
+                {
+                    var oldPath = string.IsNullOrEmpty(change.OriginalPath) ? change.Path : change.OriginalPath;
+                    oldContent = await Commands.QueryBlobContent.RunAsync(_repo.FullPath, "HEAD", oldPath).ConfigureAwait(false);
+                    if (oldContent == null && change.WorkTree == Models.ChangeState.Added)
+                    {
+                        // New file in a repository without a HEAD file for this path.
+                        oldContent = [];
+                    }
+                    else if (oldContent == null)
+                    {
+                        plan.Error = $"Failed to read the HEAD version of '{oldPath}' for the partial commit.";
+                        return plan;
+                    }
+                }
+
+                var target = Models.PartialChangeBuilder.Build(oldContent, diff, state.ExcludedAdditions, state.ExcludedDeletions);
+                var worktreeFile = Path.Combine(_repo.FullPath, change.Path);
+                if (!File.Exists(worktreeFile))
+                {
+                    plan.Error = $"'{change.Path}' no longer exists in the working tree. Please reselect the hunks/lines and try again.";
+                    return plan;
+                }
+
+                var current = await File.ReadAllBytesAsync(worktreeFile).ConfigureAwait(false);
+                if (target.AsSpan().SequenceEqual(current))
+                    continue;
+
+                plan.PartialContents[change.Path] = target;
+                plan.PartialPaths.Add(change.Path);
+            }
+
+            return plan;
         }
 
         private List<Models.Change> GetVisibleChanges(List<Models.Change> changes)
@@ -1096,15 +1391,22 @@ namespace SourceGit.ViewModels
         {
             get
             {
-                var name = App.Text("WorkingCopy.Changelist.DefaultName");
+                var name = LocalizedText("WorkingCopy.Changelist.DefaultName");
                 return string.IsNullOrWhiteSpace(name) || name.StartsWith("Text.", StringComparison.Ordinal) ? "Changes" : name;
             }
         }
 
         private static string NewChangelistName(int index)
         {
-            var name = App.Text("WorkingCopy.Changelist.NewName", index);
+            var name = LocalizedText("WorkingCopy.Changelist.NewName", index);
             return string.IsNullOrWhiteSpace(name) || name.StartsWith("Text.", StringComparison.Ordinal) ? $"Changelist {index}" : name;
+        }
+
+        private static string LocalizedText(string key, params object[] args)
+        {
+            // WorkingCopy objects are also created off the UI thread in tests and during
+            // background refreshes. Resource lookup requires the UI thread.
+            return Avalonia.Threading.Dispatcher.UIThread.CheckAccess() ? App.Text(key, args) : string.Empty;
         }
 
         private bool IsChanged(List<Models.Change> old, List<Models.Change> cur)
@@ -1219,7 +1521,15 @@ namespace SourceGit.ViewModels
             else if (change.IsConflicted)
                 DetailContext = new Conflict(_repo, this, change);
             else
-                DetailContext = new DiffContext(_repo.FullPath, Models.DiffOption.Combined(change), _detailContext as DiffContext);
+                DetailContext = new DiffContext(_repo.FullPath, Models.DiffOption.Combined(change), _detailContext as DiffContext, this, change);
+        }
+
+        private sealed class CommitPlan
+        {
+            public List<Models.Change> Changes { get; } = new();
+            public Dictionary<string, byte[]> PartialContents { get; } = new();
+            public HashSet<string> PartialPaths { get; } = new();
+            public string Error { get; set; }
         }
 
         private Repository _repo = null;
@@ -1242,5 +1552,6 @@ namespace SourceGit.ViewModels
         private InProgressContext _inProgressContext = null;
         private string _autoLoadedCommitMessage = null;
         private readonly Dictionary<string, Models.ConflictSnapshot> _resolvedSnapshots = new Dictionary<string, Models.ConflictSnapshot>();
+        private readonly Dictionary<string, Models.PartialSelection> _partialSelections = new Dictionary<string, Models.PartialSelection>();
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -28,6 +28,8 @@ namespace SourceGit.ViewModels
     {
         public Models.DiffOption Option => _option;
         public Models.TextDiff Data => _data;
+        public WorkingCopy PartialOwner { get; set; }
+        public Models.Change PartialChange { get; set; }
 
         public Vector ScrollOffset
         {

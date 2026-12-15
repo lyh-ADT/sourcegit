@@ -362,6 +362,189 @@ namespace SourceGit.Views
             }
         }
 
+        public class PartialSelectionMargin : AbstractMargin
+        {
+            private const double MarginWidth = 18;
+
+            public override void Render(DrawingContext context)
+            {
+                var presenter = this.FindAncestorOfType<ThemedTextDiffPresenter>();
+                if (presenter == null || presenter.DataContext is not ViewModels.TextDiffContext ctx)
+                    return;
+
+                var owner = ctx.PartialOwner;
+                var change = ctx.PartialChange;
+                var diff = ctx.Data;
+                if (owner == null || change == null || diff == null || !CanShow() || !owner.CanPartiallySelect(change))
+                    return;
+
+                var lines = presenter.GetLines();
+                var view = TextView;
+                if (view is not { VisualLinesValid: true })
+                    return;
+
+                var brush = presenter.Foreground ?? Brushes.Gray;
+                var pen = new Pen(brush, 1.2);
+                foreach (var line in view.VisualLines)
+                {
+                    if (line.IsDisposed || line.FirstDocumentLine == null || line.FirstDocumentLine.IsDeleted)
+                        continue;
+
+                    var index = line.FirstDocumentLine.LineNumber;
+                    if (index > lines.Count)
+                        break;
+
+                    var info = lines[index - 1];
+                    var combinedIndex = diff.Lines.IndexOf(info);
+                    if (combinedIndex < 0)
+                        continue;
+
+                    bool? state;
+                    if (info.Type == Models.TextDiffLineType.Indicator)
+                    {
+                        var end = FindHunkEnd(diff, combinedIndex);
+                        state = owner.GetPartialHunkSelection(change, diff, combinedIndex, end);
+                    }
+                    else if (info.Type == Models.TextDiffLineType.Added || info.Type == Models.TextDiffLineType.Deleted)
+                    {
+                        state = owner.IsPartialLineIncluded(change, diff, info);
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    var y = line.GetTextLineVisualYPosition(line.TextLines[0], VisualYPosition.LineMiddle) - view.VerticalOffset;
+                    DrawCheckbox(context, 3, y, state, pen);
+                }
+            }
+
+            protected override Size MeasureOverride(Size availableSize)
+            {
+                if (DataContext is ViewModels.TextDiffContext { PartialOwner: not null, PartialChange: not null } && CanShow())
+                    return new Size(MarginWidth, 0);
+
+                return new Size(0, 0);
+            }
+
+            protected override void OnDataContextChanged(EventArgs e)
+            {
+                base.OnDataContextChanged(e);
+                InvalidateMeasure();
+                InvalidateVisual();
+            }
+
+            protected override void OnPointerPressed(PointerPressedEventArgs e)
+            {
+                base.OnPointerPressed(e);
+
+                var point = e.GetCurrentPoint(this);
+                if (!point.Properties.IsLeftButtonPressed)
+                    return;
+
+                var presenter = this.FindAncestorOfType<ThemedTextDiffPresenter>();
+                if (presenter == null || presenter.DataContext is not ViewModels.TextDiffContext ctx)
+                    return;
+
+                var owner = ctx.PartialOwner;
+                var change = ctx.PartialChange;
+                var diff = ctx.Data;
+                if (owner == null || change == null || diff == null || !CanShow() || !owner.CanPartiallySelect(change))
+                    return;
+
+                var view = TextView;
+                if (view is not { VisualLinesValid: true })
+                    return;
+
+                var y = e.GetPosition(this).Y;
+                var lines = presenter.GetLines();
+                foreach (var line in view.VisualLines)
+                {
+                    if (line.IsDisposed || line.FirstDocumentLine == null || line.FirstDocumentLine.IsDeleted)
+                        continue;
+
+                    var top = line.GetTextLineVisualYPosition(line.TextLines[0], VisualYPosition.LineTop) - view.VerticalOffset;
+                    var bottom = line.GetTextLineVisualYPosition(line.TextLines[^1], VisualYPosition.LineBottom) - view.VerticalOffset;
+                    if (y < top || y > bottom)
+                        continue;
+
+                    var index = line.FirstDocumentLine.LineNumber;
+                    if (index > lines.Count)
+                        return;
+
+                    var info = lines[index - 1];
+                    var combinedIndex = diff.Lines.IndexOf(info);
+                    if (combinedIndex < 0)
+                        return;
+
+                    if (info.Type == Models.TextDiffLineType.Indicator)
+                    {
+                        owner.TogglePartialHunk(change, diff, combinedIndex, FindHunkEnd(diff, combinedIndex));
+                    }
+                    else if (info.Type == Models.TextDiffLineType.Added || info.Type == Models.TextDiffLineType.Deleted)
+                    {
+                        owner.TogglePartialLine(change, diff, info);
+                    }
+                    else
+                    {
+                        return;
+                    }
+
+                    RefreshMargins(presenter);
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            private static bool CanShow()
+            {
+                // The default diff option ignores CR-at-EOL differences; hunk/line selection
+                // still works for the displayed content changes in that mode. Whitespace
+                // changes, in contrast, can hide enough lines that a partial commit would be
+                // ambiguous, so partial selection is disabled while that option is on.
+                return !ViewModels.Preferences.Instance.IgnoreWhitespaceChangesInDiff;
+            }
+
+            private static int FindHunkEnd(Models.TextDiff diff, int start)
+            {
+                var end = start;
+                while (end + 1 < diff.Lines.Count && diff.Lines[end + 1].Type != Models.TextDiffLineType.Indicator)
+                    end++;
+                return end;
+            }
+
+            private static void DrawCheckbox(DrawingContext context, double x, double centerY, bool? state, IPen pen)
+            {
+                var rect = new Rect(x, centerY - 6, 12, 12);
+                context.DrawRectangle(null, pen, rect);
+                if (state == true)
+                {
+                    context.DrawLine(pen, new Point(x + 2.5, centerY), new Point(x + 5, centerY + 3));
+                    context.DrawLine(pen, new Point(x + 5, centerY + 3), new Point(x + 10, centerY - 3));
+                }
+                else if (state == null)
+                {
+                    context.DrawLine(pen, new Point(x + 2.5, centerY), new Point(x + 9.5, centerY));
+                }
+            }
+
+            private static void RefreshMargins(ThemedTextDiffPresenter presenter)
+            {
+                var root = presenter.FindAncestorOfType<TextDiffView>();
+                if (root == null)
+                {
+                    presenter.InvalidateVisual();
+                    return;
+                }
+
+                foreach (var child in root.GetVisualDescendants())
+                {
+                    if (child is PartialSelectionMargin margin)
+                        margin.InvalidateVisual();
+                }
+            }
+        }
+
         public static readonly DirectProperty<ThemedTextDiffPresenter, string> FileNameProperty =
             AvaloniaProperty.RegisterDirect<ThemedTextDiffPresenter, string>(
                 nameof(FileName),
@@ -1031,6 +1214,7 @@ namespace SourceGit.Views
     {
         public CombinedTextDiffPresenter() : base(new TextArea(), new TextDocument())
         {
+            TextArea.LeftMargins.Add(new PartialSelectionMargin());
             TextArea.LeftMargins.Add(new LineNumberMargin(false, true));
             TextArea.LeftMargins.Add(new VerticalSeparatorMargin());
             TextArea.LeftMargins.Add(new LineNumberMargin(false, false));
@@ -1214,6 +1398,7 @@ namespace SourceGit.Views
     {
         public SingleSideTextDiffPresenter() : base(new TextArea(), new TextDocument())
         {
+            TextArea.LeftMargins.Add(new PartialSelectionMargin());
             TextArea.LeftMargins.Add(new LineNumberMargin(true, false));
             TextArea.LeftMargins.Add(new VerticalSeparatorMargin());
             TextArea.LeftMargins.Add(new LineModifyTypeMargin());

@@ -1,3 +1,5 @@
+using System.Reflection;
+using SourceGit.Commands;
 using SourceGit.Models;
 using SourceGit.ViewModels;
 
@@ -232,6 +234,174 @@ public class WorkingCopyTests : IDisposable
         var wc = CreateWorkingCopy();
 
         Assert.True(wc.CanUndoMarkResolved);
+    }
+
+    [Fact]
+    public void PartialSelection_TogglesHunksAndLines_AndIgnoresStaleDiffHashes()
+    {
+        var wc = CreateWorkingCopy();
+        var diff = new TextDiff()
+        {
+            OldHash = "old",
+            NewHash = "new",
+        };
+        diff.Lines.Add(new TextDiffLine(TextDiffLineType.Indicator, "@@ -1,2 +1,2 @@", [], 0, 0));
+        diff.Lines.Add(new TextDiffLine(TextDiffLineType.Deleted, "old", [], 1, 0));
+        diff.Lines.Add(new TextDiffLine(TextDiffLineType.Added, "new", [], 0, 1));
+        var change = new Change { Path = "a.txt", WorkTree = ChangeState.Modified };
+
+        Assert.True(wc.CanPartiallySelect(change));
+        Assert.True(wc.GetPartialHunkSelection(change, diff, 0, 2));
+
+        wc.TogglePartialHunk(change, diff, 0, 2);
+        Assert.False(wc.GetPartialHunkSelection(change, diff, 0, 2));
+        Assert.False(wc.IsPartialLineIncluded(change, diff, diff.Lines[1]));
+        Assert.False(wc.IsPartialLineIncluded(change, diff, diff.Lines[2]));
+
+        wc.TogglePartialLine(change, diff, diff.Lines[2]);
+        Assert.True(wc.IsPartialLineIncluded(change, diff, diff.Lines[2]));
+        Assert.Null(wc.GetPartialHunkSelection(change, diff, 0, 2));
+
+        var changedDiff = new TextDiff()
+        {
+            OldHash = "old",
+            NewHash = "newer",
+        };
+        changedDiff.Lines.Add(new TextDiffLine(TextDiffLineType.Indicator, "@@ -1,2 +1,2 @@", [], 0, 0));
+        changedDiff.Lines.Add(new TextDiffLine(TextDiffLineType.Deleted, "old", [], 1, 0));
+        changedDiff.Lines.Add(new TextDiffLine(TextDiffLineType.Added, "new", [], 0, 1));
+
+        Assert.True(wc.GetPartialHunkSelection(change, changedDiff, 0, 2));
+        Assert.True(wc.IsPartialLineIncluded(change, changedDiff, changedDiff.Lines[1]));
+        Assert.False(wc.CanPartiallySelect(new Change { Path = "b.txt", WorkTree = ChangeState.Deleted }));
+        Assert.False(wc.CanPartiallySelect(new Change { Path = "c.txt", WorkTree = ChangeState.Conflicted }));
+    }
+
+    [Fact]
+    public async Task PartialCommitPlan_UsesExcludedLinesAndValidatesFileState()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\nthree\nfour\n");
+        repo.CommitAll("init");
+        repo.Write("a.txt", "one\nTWO\nthree\nFOUR\n");
+
+        var model = new Repository(false, repo.Path, repo.GitDir);
+        var wc = new WorkingCopy(model);
+        var change = new Change { Path = "a.txt", WorkTree = ChangeState.Modified };
+        var diff = await ReadDiffAsync(repo, change);
+        var addedFour = diff.Lines.First(line => line.Type == TextDiffLineType.Added && line.Content == "FOUR");
+        wc.TogglePartialLine(change, diff, addedFour);
+
+        var plan = await PlanPartialCommitAsync(wc, new List<Change> { change });
+
+        Assert.Null(plan.Error);
+        Assert.Single(plan.Changes);
+        Assert.Equal("one\nTWO\nthree\n", System.Text.Encoding.UTF8.GetString(plan.PartialContents["a.txt"]));
+        Assert.Contains("a.txt", plan.PartialPaths);
+
+        // Any later change to the file invalidates the stored hunk/line selection.
+        repo.Write("a.txt", "one\nTWO\nthree\nFOUR!\n");
+        var stale = await PlanPartialCommitAsync(wc, new List<Change> { change });
+        Assert.NotNull(stale.Error);
+        Assert.Empty(stale.Changes);
+    }
+
+    [Fact]
+    public async Task PartialCommitPlan_SkipsFileWhenAllChangesAreExcluded()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\n");
+        repo.CommitAll("init");
+        repo.Write("a.txt", "one\nTWO\n");
+
+        var model = new Repository(false, repo.Path, repo.GitDir);
+        var wc = new WorkingCopy(model);
+        var change = new Change { Path = "a.txt", WorkTree = ChangeState.Modified };
+        var diff = await ReadDiffAsync(repo, change);
+        foreach (var line in diff.Lines.Where(line => line.Type == TextDiffLineType.Added || line.Type == TextDiffLineType.Deleted))
+            wc.TogglePartialLine(change, diff, line);
+
+        var plan = await PlanPartialCommitAsync(wc, new List<Change> { change });
+
+        Assert.Null(plan.Error);
+        Assert.Empty(plan.Changes);
+        Assert.Empty(plan.PartialContents);
+    }
+
+    [Fact]
+    public async Task PartialCommit_KeepsPartiallyCommittedFileInChangelist()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\nthree\nfour\n");
+        repo.Write("b.txt", "base");
+        repo.CommitAll("init");
+        repo.Write("a.txt", "one\nTWO\nthree\nFOUR\n");
+        repo.Write("b.txt", "B");
+
+        var model = new Repository(false, repo.Path, repo.GitDir);
+        var wc = new WorkingCopy(model);
+        var rawA = new Change { Path = "a.txt" };
+        rawA.Set(ChangeState.None, ChangeState.Modified);
+        var rawB = new Change { Path = "b.txt" };
+        rawB.Set(ChangeState.None, ChangeState.Modified);
+        wc.SetData(new List<Change> { rawA, rawB });
+        wc.CommitMessage = "partial commit";
+
+        var changeA = wc.Unstaged.First(change => change.Path == "a.txt");
+        var diffA = await ReadDiffAsync(repo, changeA);
+        var addedFour = diffA.Lines.First(line => line.Type == TextDiffLineType.Added && line.Content == "FOUR");
+        wc.TogglePartialLine(changeA, diffA, addedFour);
+
+        var plan = await InvokePreparePlanAsync(wc, wc.Staged.ToList());
+        var success = await InvokeCommitSelectedAsync(wc, plan);
+
+        Assert.True(success);
+        Assert.Equal("one\nTWO\nthree", repo.Git("show", "HEAD:a.txt"));
+        Assert.Equal("B", repo.Git("show", "HEAD:b.txt"));
+        Assert.Equal("one\nTWO\nthree\nFOUR\n", File.ReadAllText(Path.Combine(repo.Path, "a.txt")));
+        Assert.Contains(" M a.txt", repo.StatusLines());
+        Assert.DoesNotContain(repo.StatusLines(), line => line.EndsWith("b.txt"));
+
+        Assert.Contains("a.txt", wc.ActiveChangelist.Files);
+        Assert.DoesNotContain("b.txt", wc.ActiveChangelist.Files);
+        Assert.Contains(wc.Staged, change => change.Path == "a.txt");
+        Assert.DoesNotContain(wc.Staged, change => change.Path == "b.txt");
+        Assert.True(wc.GetPartialHunkSelection(changeA, diffA, 0, diffA.Lines.Count - 1));
+    }
+
+    private static async Task<TextDiff> ReadDiffAsync(TestRepo repo, Change change)
+    {
+        var result = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+        Assert.NotNull(result.TextDiff);
+        return result.TextDiff;
+    }
+
+    private static async Task<(string Error, List<Change> Changes, Dictionary<string, byte[]> PartialContents, HashSet<string> PartialPaths)> PlanPartialCommitAsync(WorkingCopy wc, List<Change> selected)
+    {
+        var plan = await InvokePreparePlanAsync(wc, selected);
+        var planType = plan.GetType();
+        return (
+            (string)planType.GetProperty("Error").GetValue(plan),
+            (List<Change>)planType.GetProperty("Changes").GetValue(plan),
+            (Dictionary<string, byte[]>)planType.GetProperty("PartialContents").GetValue(plan),
+            (HashSet<string>)planType.GetProperty("PartialPaths").GetValue(plan));
+    }
+
+    private static async Task<object> InvokePreparePlanAsync(WorkingCopy wc, List<Change> selected)
+    {
+        var method = typeof(WorkingCopy).GetMethod("PrepareCommitPlanAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        var task = (Task)method.Invoke(wc, new object[] { selected });
+        await task;
+        return task.GetType().GetProperty("Result").GetValue(task);
+    }
+
+    private static async Task<bool> InvokeCommitSelectedAsync(WorkingCopy wc, object plan)
+    {
+        var method = typeof(WorkingCopy).GetMethod("CommitSelectedAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        var task = (Task<bool>)method.Invoke(wc, new object[] { plan, null });
+        return await task;
     }
 
     private WorkingCopy CreateWorkingCopy()

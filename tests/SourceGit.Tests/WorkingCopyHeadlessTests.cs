@@ -1,8 +1,12 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaEdit.Rendering;
 using SourceGit.Models;
 using SourceGit.ViewModels;
 using SourceGit.Views;
@@ -200,6 +204,136 @@ public class WorkingCopyHeadlessTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task DiffMargin_ShowsHunkCheckboxesAndClickTogglesHunkSelection()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\nthree\nfour\n");
+        repo.CommitAll("init");
+        repo.Write("a.txt", "one\nTWO\nthree\nFOUR\n");
+
+        var model = new SourceGit.ViewModels.Repository(false, repo.Path, repo.GitDir);
+        var vm = new SourceGit.ViewModels.WorkingCopy(model);
+        vm.SetData(new List<Change> { Raw(ChangeState.None, ChangeState.Modified, "a.txt") });
+        var change = vm.Unstaged.Single();
+        vm.SelectedUnstaged = new ChangeSelection(new List<Change> { change });
+
+        var detail = await WaitForAsync(() => vm.DetailContext as DiffContext, ctx => ctx?.Content is TextDiffContext);
+        Assert.NotNull(detail);
+        var textContext = Assert.IsAssignableFrom<TextDiffContext>(detail.Content);
+        Assert.Same(vm, textContext.PartialOwner);
+
+        var view = new TextDiffView { DataContext = textContext };
+        var window = Show(view);
+        var margin = await WaitForAsync(
+            () => view.GetVisualDescendants().OfType<ThemedTextDiffPresenter.PartialSelectionMargin>().FirstOrDefault(),
+            m => m is { Bounds.Width: > 0 });
+        Assert.NotNull(margin);
+
+        var presenter = margin.GetVisualAncestors().OfType<ThemedTextDiffPresenter>().First();
+        var textView = presenter.TextArea.TextView;
+        Assert.True(textView.VisualLinesValid);
+        var visual = textView.VisualLines[0];
+        var y = visual.GetTextLineVisualYPosition(visual.TextLines[0], VisualYPosition.LineMiddle) - textView.VerticalOffset;
+        var point = margin.TranslatePoint(new Point(5, y), window);
+        Assert.NotNull(point);
+
+        var diff = textContext.Data;
+        var hunkStart = diff.Lines.FindIndex(line => line.Type == TextDiffLineType.Indicator);
+        Assert.True(hunkStart >= 0);
+        var hunkEnd = hunkStart;
+        while (hunkEnd + 1 < diff.Lines.Count && diff.Lines[hunkEnd + 1].Type != TextDiffLineType.Indicator)
+            hunkEnd++;
+        Assert.True(vm.GetPartialHunkSelection(change, diff, hunkStart, hunkEnd));
+
+        var added = diff.Lines.First(line => line.Type == TextDiffLineType.Added && line.Content == "FOUR");
+        var visualAdded = textView.GetVisualLine(diff.Lines.IndexOf(added) + 1);
+        Assert.NotNull(visualAdded);
+        var lineY = visualAdded.GetTextLineVisualYPosition(visualAdded.TextLines[0], VisualYPosition.LineMiddle) - textView.VerticalOffset;
+        Assert.InRange(lineY, 0, margin.Bounds.Height);
+        var linePoint = margin.TranslatePoint(new Point(5, lineY), window);
+        Assert.NotNull(linePoint);
+
+        window.MouseDown(linePoint.Value, MouseButton.Left);
+        window.MouseUp(linePoint.Value, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.IsPartialLineIncluded(change, diff, added));
+        Assert.True(vm.IsPartialLineIncluded(change, diff, diff.Lines.First(line => line.Type == TextDiffLineType.Deleted && line.Content == "four")));
+
+        window.MouseDown(point.Value, MouseButton.Left);
+        window.MouseUp(point.Value, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(vm.GetPartialHunkSelection(change, diff, hunkStart, hunkEnd));
+
+        window.MouseDown(point.Value, MouseButton.Left);
+        window.MouseUp(point.Value, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.GetPartialHunkSelection(change, diff, hunkStart, hunkEnd));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DiffMargin_WorksInSideBySideMode()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\nthree\nfour\n");
+        repo.CommitAll("init");
+        repo.Write("a.txt", "one\nTWO\nthree\nFOUR\n");
+
+        var model = new SourceGit.ViewModels.Repository(false, repo.Path, repo.GitDir);
+        var vm = new SourceGit.ViewModels.WorkingCopy(model);
+        vm.SetData(new List<Change> { Raw(ChangeState.None, ChangeState.Modified, "a.txt") });
+        var change = vm.Unstaged.Single();
+        vm.SelectedUnstaged = new ChangeSelection(new List<Change> { change });
+
+        var detail = await WaitForAsync(() => vm.DetailContext as DiffContext, ctx => ctx?.Content is TextDiffContext);
+        Assert.NotNull(detail);
+        var combined = Assert.IsAssignableFrom<TextDiffContext>(detail.Content);
+        var twoSide = new TwoSideTextDiff(combined.Option, combined.Data, combined)
+        {
+            PartialOwner = vm,
+            PartialChange = change,
+        };
+
+        var view = new TextDiffView { DataContext = twoSide };
+        var window = Show(view);
+        var margins = await WaitForAsync(
+            () => view.GetVisualDescendants().OfType<ThemedTextDiffPresenter.PartialSelectionMargin>().Where(m => m.Bounds.Width > 0).ToList(),
+            list => list.Count == 2);
+        Assert.NotNull(margins);
+        Assert.Equal(2, margins.Count);
+
+        var oldPresenter = margins
+            .Select(margin => margin.GetVisualAncestors().OfType<ThemedTextDiffPresenter>().First())
+            .First(presenter => presenter.IsOld);
+        var oldMargin = oldPresenter.TextArea.LeftMargins
+            .OfType<ThemedTextDiffPresenter.PartialSelectionMargin>()
+            .First();
+        var oldTextView = oldPresenter.TextArea.TextView;
+        Assert.True(oldTextView.VisualLinesValid);
+        var visual = oldTextView.VisualLines[0];
+        var y = visual.GetTextLineVisualYPosition(visual.TextLines[0], VisualYPosition.LineMiddle) - oldTextView.VerticalOffset;
+        var point = oldMargin.TranslatePoint(new Point(5, y), window);
+        Assert.NotNull(point);
+
+        var diff = twoSide.Data;
+        var hunkStart = diff.Lines.FindIndex(line => line.Type == TextDiffLineType.Indicator);
+        var hunkEnd = hunkStart;
+        while (hunkEnd + 1 < diff.Lines.Count && diff.Lines[hunkEnd + 1].Type != TextDiffLineType.Indicator)
+            hunkEnd++;
+        Assert.True(vm.GetPartialHunkSelection(change, diff, hunkStart, hunkEnd));
+
+        window.MouseDown(point.Value, MouseButton.Left);
+        window.MouseUp(point.Value, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.GetPartialHunkSelection(change, diff, hunkStart, hunkEnd));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public void NewChange_IsRenderedWhenItsChangelistBecomesActive()
     {
         var vm = CreateViewModel();
@@ -260,6 +394,21 @@ public class WorkingCopyHeadlessTests : IDisposable
         var change = new Change { Path = path };
         change.Set(index, workTree);
         return change;
+    }
+
+    private static async Task<T> WaitForAsync<T>(Func<T> read, Func<T, bool> ready) where T : class
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            var value = read();
+            if (value != null && ready(value))
+                return value;
+
+            await Task.Delay(20);
+        }
+
+        return read();
     }
 
     private static TestRepo CreateConflictRepo()

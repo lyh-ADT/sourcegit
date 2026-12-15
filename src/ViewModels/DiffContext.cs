@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -49,10 +49,12 @@ namespace SourceGit.ViewModels
             private set => SetProperty(ref _unifiedLines, value);
         }
 
-        public DiffContext(string repo, Models.DiffOption option, DiffContext previous = null)
+        public DiffContext(string repo, Models.DiffOption option, DiffContext previous = null, WorkingCopy partialOwner = null, Models.Change partialChange = null)
         {
             _repo = repo;
             _option = option;
+            _partialOwner = partialOwner;
+            _partialChange = partialChange;
 
             if (previous != null)
             {
@@ -105,7 +107,12 @@ namespace SourceGit.ViewModels
                 }
 
                 if (ctx.IsSideBySide() != pref.UseSideBySideDiff && !ctx.Data.IsNewOrDeletedFile)
-                    Content = ctx.SwitchMode();
+                {
+                    var next = ctx.SwitchMode();
+                    next.PartialOwner = _partialOwner;
+                    next.PartialChange = _partialChange;
+                    Content = next;
+                }
             }
             else if (Content is Models.NoOrEOLChange)
             {
@@ -188,10 +195,12 @@ namespace SourceGit.ViewModels
                         IsTextDiff = true;
                         IsIgnoreWhitespaceVisible = true;
 
-                        if (Preferences.Instance.UseSideBySideDiff && !cur.IsNewOrDeletedFile)
-                            Content = new TwoSideTextDiff(_option, cur, _content as TextDiffContext);
-                        else
-                            Content = new CombinedTextDiff(_option, cur, _content as TextDiffContext);
+                        TextDiffContext next = Preferences.Instance.UseSideBySideDiff && !cur.IsNewOrDeletedFile
+                            ? new TwoSideTextDiff(_option, cur, _content as TextDiffContext)
+                            : new CombinedTextDiff(_option, cur, _content as TextDiffContext);
+                        next.PartialOwner = _partialOwner;
+                        next.PartialChange = _partialChange;
+                        Content = next;
                     }
                     else
                     {
@@ -383,6 +392,8 @@ namespace SourceGit.ViewModels
         private readonly int _entireFileLines = 999999999;
         private readonly string _repo;
         private readonly Models.DiffOption _option = null;
+        private WorkingCopy _partialOwner = null;
+        private Models.Change _partialChange = null;
         private int _oldMode = 0;
         private int _newMode = 0;
         private int _unifiedLines = 4;

@@ -26,7 +26,7 @@ namespace SourceGit.Commands
             return paths;
         }
 
-        public static async Task<bool> CommitAsync(string repo, IReadOnlyList<Models.Change> changes, string message, bool signOff, bool noVerify, bool amend, bool resetAuthor, Models.ICommandLog log = null)
+        public static async Task<bool> CommitAsync(string repo, IReadOnlyList<Models.Change> changes, string message, bool signOff, bool noVerify, bool amend, bool resetAuthor, Models.ICommandLog log = null, IReadOnlyDictionary<string, byte[]> partialContents = null)
         {
             var paths = GetPaths(changes);
             var indexFile = Path.Combine(Path.GetTempPath(), $"sourcegit-index-{Guid.NewGuid():N}");
@@ -51,6 +51,44 @@ namespace SourceGit.Commands
                     add.EnvironmentVariables[INDEX_ENV] = indexFile;
                     if (!await add.Use(log).ExecAsync())
                         return false;
+                }
+
+                // Replace the blobs of files with hunk/line-level selections after the full
+                // worktree content has been staged into the temporary index.
+                if (partialContents is { Count: > 0 })
+                {
+                    foreach (var entry in partialContents)
+                    {
+                        var queryMode = new QueryIndexEntryMode(repo, entry.Key);
+                        queryMode.EnvironmentVariables[INDEX_ENV] = indexFile;
+                        var mode = await queryMode.Use(log).GetResultAsync();
+                        if (string.IsNullOrEmpty(mode))
+                            return false;
+
+                        var tmpFile = Path.GetTempFileName();
+                        try
+                        {
+                            await File.WriteAllBytesAsync(tmpFile, entry.Value);
+                            var hash = await new HashObject(repo, tmpFile).Use(log).GetResultAsync();
+                            if (string.IsNullOrEmpty(hash))
+                                return false;
+
+                            var update = new Command()
+                            {
+                                WorkingDirectory = repo,
+                                Context = repo,
+                                Args = $"update-index --add --cacheinfo {mode} {hash} {entry.Key.Quoted()}",
+                            };
+                            update.EnvironmentVariables[INDEX_ENV] = indexFile;
+                            if (!await update.Use(log).ExecAsync())
+                                return false;
+                        }
+                        finally
+                        {
+                            if (File.Exists(tmpFile))
+                                File.Delete(tmpFile);
+                        }
+                    }
                 }
 
                 var commit = new Commit(repo, message, signOff, noVerify, amend, resetAuthor);

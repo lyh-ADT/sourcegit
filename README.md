@@ -11,11 +11,12 @@
 This fork (`lyh-ADT/sourcegit`) keeps SourceGit's upstream features and replaces the staging-area commit workflow with a JetBrains-style checkbox workflow:
 
 - **No staging area.** Local changes are listed directly and have checkboxes. **Commit** commits only the checked files in the active changelist; other files are left untouched.
+- **Hunk- and line-level selection.** In the selected file's diff, hunk headers and every added/deleted line have checkboxes. Unchecking a hunk or line keeps it out of the next commit; unselected changes stay in the working tree and in the same changelist. The mode works in combined and side-by-side diff views.
 - **Multiple changelists per repository.** Create, rename, delete and switch changelists; new changes are assigned to the active changelist automatically; move selected files to another changelist from the context menu. Changelist state is stored in the repository's `.git` data, not in the working tree.
 - **Smart checkout is on by default.** Switching branches automatically stashes and reapplies local changes (tracked changes; untracked files are left in place). The preference can still be disabled in *Preferences > Git*.
 - **Conflict resolution GUI, interactive rebase, workspaces, tabs and single-instance multi-repository management are retained.** Text conflicts can be marked resolved from the conflict view/context menu without a separate staging step.
 
-The commit path uses a temporary Git index (`GIT_INDEX_FILE`), so hooks, signing and the user's Git configuration are still honored while unrelated staged/unstaged changes remain untouched. Files are grouped at file granularity, matching JetBrains changelists.
+The commit path uses a temporary Git index (`GIT_INDEX_FILE`), so hooks, signing and the user's Git configuration are still honored while unrelated staged/unstaged changes remain untouched. Changelists still group files, matching JetBrains changelists; within a file, the commit selection can be narrowed to individual hunks and lines (a partial commit keeps the remaining changes in that changelist).
 
 The build commands and license (MIT) are unchanged from upstream.
 
@@ -25,11 +26,12 @@ Automated tests for the fork's changelist/checkbox behavior live in `tests/Sourc
 dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj
 ```
 
-They cover combining staged/unstaged statuses, changelist assignment/move/rename/delete/persistence, checkbox selection, committing only selected files through a temporary index while preserving unrelated staged changes, root commits, rename commits, and discard behavior. Avalonia Headless UI tests additionally render the real local-changes view and verify checkbox rendering/two-way binding, creating/removing/renaming/switching changelists, new files appearing in the active changelist, and checkbox rendering in list and tree view modes. GitHub Actions runs them on pushes to `master`/`develop` and on pull requests (`.github/workflows/tests.yml`).
+They cover combining staged/unstaged statuses, changelist assignment/move/rename/delete/persistence, checkbox selection, committing only selected files through a temporary index while preserving unrelated staged changes, root commits, rename commits, discard behavior, partial-hunk/line content construction (including insertions, deletions, CRLF and missing final newlines), partial commits of modified/added files, and invalidating hunk selections when a file changes afterwards. Avalonia Headless UI tests additionally render the real local-changes view and verify checkbox rendering/two-way binding, creating/removing/renaming/switching changelists, new files appearing in the active changelist, checkbox rendering in list and tree view modes, and hunk/line checkbox rendering and clicking in combined and side-by-side diffs. GitHub Actions runs them on pushes to `master`/`develop` and on pull requests (`.github/workflows/tests.yml`).
 
 ### Safety and rollback
 
 - **Commits** are created with normal `git commit` (temporary index for the selected files), so `reset`, `revert`, `reflog` and SourceGit's existing history operations all work as usual. Unchecked files, including staged ones, are not modified.
+- **Unchecked hunks and lines** are not part of the temporary index used for the commit. When a file is only partially committed, its checkbox and changelist assignment are kept so the remaining hunks/lines stay available for the next commit. If the file changes after hunks were selected, the partial selection is rejected as stale and needs to be reselected.
 - **Smart checkout** stashes before switching and reapplies afterwards. If the checkout itself fails, the stash is applied back automatically (`SmartCheckout`); if reapplying the stash conflicts, the stash entry is kept and the conflicts are shown in the normal conflict UI.
 - **Changelists** are metadata in `.git/sourcegit.uistates`, written atomically. Deleting a changelist only moves its files to another changelist; it never deletes working-tree data.
 - **Discard** first creates a backup stash named `SOURCEGIT_DISCARD_BACKUP <time>`: all local changes (including staged, untracked and ignored files) are snapshotted with `git stash push --all` and immediately applied back, then the selected discard runs. If the backup cannot be created (for example, when unmerged entries exist), discard is cancelled. Apply the backup stash later to recover the pre-discard state.

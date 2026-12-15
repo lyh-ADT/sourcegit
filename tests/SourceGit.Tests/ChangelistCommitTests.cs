@@ -1,3 +1,4 @@
+using System.Text;
 using SourceGit.Commands;
 using SourceGit.Models;
 
@@ -100,5 +101,75 @@ public class ChangelistCommitTests
         Assert.Equal("root commit", repo.Git("log", "-1", "--pretty=%s"));
         Assert.Equal("1", repo.Git("show", "HEAD:one.txt"));
         Assert.Empty(repo.StatusLines());
+    }
+
+    [Fact]
+    public async Task CommitAsync_PartialContents_CommitsOnlySelectedHunksAndLines()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\nthree\nfour\n");
+        repo.CommitAll("init");
+        repo.Write("a.txt", "one\nTWO\nthree\nFOUR\n");
+
+        var selected = new List<Change>
+        {
+            new() { Path = "a.txt", WorkTree = ChangeState.Modified },
+        };
+        var partial = new Dictionary<string, byte[]>
+        {
+            ["a.txt"] = Encoding.UTF8.GetBytes("one\nTWO\nthree\nfour\n"),
+        };
+
+        var success = await ChangelistCommit.CommitAsync(
+            repo.Path,
+            selected,
+            "partial commit",
+            false,
+            false,
+            false,
+            false,
+            log: null,
+            partialContents: partial);
+
+        Assert.True(success);
+        Assert.Equal("one\nTWO\nthree\nfour", repo.Git("show", "HEAD:a.txt"));
+        Assert.Equal("one\nTWO\nthree\nFOUR\n", File.ReadAllText(Path.Combine(repo.Path, "a.txt")));
+        Assert.Equal(string.Empty, repo.Git("diff", "--cached", "--name-only"));
+        Assert.Contains(" M a.txt", repo.StatusLines());
+    }
+
+    [Fact]
+    public async Task CommitAsync_PartialContents_WorksForAddedFiles()
+    {
+        using var repo = new TestRepo();
+        repo.Write("base.txt", "base");
+        repo.CommitAll("init");
+        repo.Write("new.txt", "a\nb\nc\n");
+
+        var selected = new List<Change>
+        {
+            new() { Path = "new.txt", WorkTree = ChangeState.Untracked },
+        };
+        var partial = new Dictionary<string, byte[]>
+        {
+            ["new.txt"] = Encoding.UTF8.GetBytes("a\nc\n"),
+        };
+
+        var success = await ChangelistCommit.CommitAsync(
+            repo.Path,
+            selected,
+            "partial add",
+            false,
+            false,
+            false,
+            false,
+            log: null,
+            partialContents: partial);
+
+        Assert.True(success);
+        Assert.Equal("a\nc", repo.Git("show", "HEAD:new.txt"));
+        Assert.Equal("a\nb\nc\n", File.ReadAllText(Path.Combine(repo.Path, "new.txt")));
+        Assert.Equal(string.Empty, repo.Git("diff", "--cached", "--name-only"));
+        Assert.Contains(" M new.txt", repo.StatusLines());
     }
 }
