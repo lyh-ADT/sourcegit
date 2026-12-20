@@ -94,6 +94,21 @@ namespace SourceGit.Models
                 OriginalPath = OriginalPath.Substring(1, OriginalPath.Length - 2);
         }
 
+        public static ChangeState ParseState(char ch)
+        {
+            return ch switch
+            {
+                'M' => ChangeState.Modified,
+                'T' => ChangeState.TypeChanged,
+                'A' => ChangeState.Added,
+                'D' => ChangeState.Deleted,
+                'R' => ChangeState.Renamed,
+                'C' => ChangeState.Copied,
+                '?' => ChangeState.Untracked,
+                _ => ChangeState.None,
+            };
+        }
+
         private static readonly string[] TYPE_DESCS =
         [
             "Unknown",

@@ -399,6 +399,9 @@
   <x:String x:Key="Text.Diff.SwapCommits" xml:space="preserve">Intercanvia</x:String>
   <x:String x:Key="Text.Diff.SyntaxHighlight" xml:space="preserve">Ressaltat de sintaxi</x:String>
   <x:String x:Key="Text.Diff.ToggleWordWrap" xml:space="preserve">Ajust de línia</x:String>
+  <x:String x:Key="Text.Diff.TooLarge" xml:space="preserve">DIFF TOO LARGE TO DISPLAY</x:String>
+  <x:String x:Key="Text.Diff.TooLarge.ShowAnyway" xml:space="preserve">SHOW ANYWAY</x:String>
+  <x:String x:Key="Text.Diff.TooLarge.Tip" xml:space="preserve">The diff output exceeds {0} MB. Loading it may make SourceGit unresponsive for a while.</x:String>
   <x:String x:Key="Text.Diff.UseMerger" xml:space="preserve">Obre a l'eina de fusió</x:String>
   <x:String x:Key="Text.Diff.VisualLines.All" xml:space="preserve">Mostra totes les línies</x:String>
   <x:String x:Key="Text.Diff.VisualLines.Decr" xml:space="preserve">Disminueix el nombre de línies visibles</x:String>

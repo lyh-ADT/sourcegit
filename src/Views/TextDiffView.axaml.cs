@@ -394,16 +394,29 @@ namespace SourceGit.Views
                     if (index > lines.Count)
                         break;
 
-                    var info = lines[index - 1];
-                    var combinedIndex = diff.Lines.IndexOf(info);
-                    if (combinedIndex < 0)
-                        continue;
-
                     bool? state;
+                    var info = lines[index - 1];
                     if (info.Type == Models.TextDiffLineType.Indicator)
                     {
-                        var end = FindHunkEnd(diff, combinedIndex);
-                        state = owner.GetPartialHunkSelection(change, diff, combinedIndex, end);
+                        if (!owner.HasPartialExclusions(change, diff))
+                        {
+                            // No exclusions yet: the whole hunk is selected. Avoid scanning the
+                            // hunk just to draw a checked box.
+                            state = true;
+                        }
+                        else
+                        {
+                            // Combined views have a 1:1 document line <-> diff line mapping. Only
+                            // side-by-side views need a lookup, and only for hunk headers. Avoid
+                            // diff.Lines.IndexOf on every visible line: it made scrolling large
+                            // diffs O(visible lines * diff lines).
+                            var combinedIndex = ctx is ViewModels.CombinedTextDiff ? index - 1 : diff.Lines.IndexOf(info);
+                            if (combinedIndex < 0)
+                                continue;
+
+                            var end = FindHunkEnd(diff, combinedIndex);
+                            state = owner.GetPartialHunkSelection(change, diff, combinedIndex, end);
+                        }
                     }
                     else if (info.Type == Models.TextDiffLineType.Added || info.Type == Models.TextDiffLineType.Deleted)
                     {
@@ -473,12 +486,12 @@ namespace SourceGit.Views
                         return;
 
                     var info = lines[index - 1];
-                    var combinedIndex = diff.Lines.IndexOf(info);
-                    if (combinedIndex < 0)
-                        return;
-
                     if (info.Type == Models.TextDiffLineType.Indicator)
                     {
+                        var combinedIndex = ctx is ViewModels.CombinedTextDiff ? index - 1 : diff.Lines.IndexOf(info);
+                        if (combinedIndex < 0)
+                            return;
+
                         owner.TogglePartialHunk(change, diff, combinedIndex, FindHunkEnd(diff, combinedIndex));
                     }
                     else if (info.Type == Models.TextDiffLineType.Added || info.Type == Models.TextDiffLineType.Deleted)

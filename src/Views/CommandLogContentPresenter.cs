@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 using Avalonia;
@@ -89,8 +89,9 @@ namespace SourceGit.Views
 
         public void OnReceiveCommandLog(string line)
         {
-            AppendText("\n");
-            AppendText(line);
+            // `line` can contain a whole batch of lines from CommandLog.
+            var prefix = Document.TextLength > 0 && Document.GetCharAt(Document.TextLength - 1) != '\n' ? "\n" : string.Empty;
+            AppendText(prefix + line);
             ScrollToEnd();
         }
 

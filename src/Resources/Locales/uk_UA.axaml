@@ -223,6 +223,9 @@
   <x:String x:Key="Text.Diff.SwapCommits" xml:space="preserve">Поміняти місцями</x:String>
   <x:String x:Key="Text.Diff.SyntaxHighlight" xml:space="preserve">Підсвітка синтаксису</x:String>
   <x:String x:Key="Text.Diff.ToggleWordWrap" xml:space="preserve">Перенос слів</x:String>
+  <x:String x:Key="Text.Diff.TooLarge" xml:space="preserve">DIFF TOO LARGE TO DISPLAY</x:String>
+  <x:String x:Key="Text.Diff.TooLarge.ShowAnyway" xml:space="preserve">SHOW ANYWAY</x:String>
+  <x:String x:Key="Text.Diff.TooLarge.Tip" xml:space="preserve">The diff output exceeds {0} MB. Loading it may make SourceGit unresponsive for a while.</x:String>
   <x:String x:Key="Text.Diff.UseMerger" xml:space="preserve">Відкрити в інструменті злиття</x:String>
   <x:String x:Key="Text.Diff.VisualLines.All" xml:space="preserve">Показати всі рядки</x:String>
   <x:String x:Key="Text.Diff.VisualLines.Decr" xml:space="preserve">Зменшити кількість видимих рядків</x:String>

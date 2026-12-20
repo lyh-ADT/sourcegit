@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -40,9 +40,25 @@ namespace SourceGit.ViewModels
 
         public void OnReceiveCommandLog(string data)
         {
-            var desc = data.Trim();
-            if (!string.IsNullOrEmpty(desc))
-                ProgressDescription = desc;
+            // `data` may contain multiple lines from a batched log update. Show the last
+            // non-empty line as the current progress description.
+            var start = data.Length - 1;
+            while (start >= 0)
+            {
+                var end = start;
+                while (start >= 0 && data[start] != '\n')
+                    start--;
+
+                var line = data.Substring(start + 1, end - start);
+                var desc = line.Trim();
+                if (!string.IsNullOrEmpty(desc))
+                {
+                    ProgressDescription = desc;
+                    return;
+                }
+
+                start--;
+            }
         }
 
         public void Cleanup()

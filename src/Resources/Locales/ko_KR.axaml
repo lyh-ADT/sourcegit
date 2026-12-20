@@ -370,6 +370,9 @@
   <x:String x:Key="Text.Diff.SwapCommits" xml:space="preserve">전환</x:String>
   <x:String x:Key="Text.Diff.SyntaxHighlight" xml:space="preserve">구문 강조</x:String>
   <x:String x:Key="Text.Diff.ToggleWordWrap" xml:space="preserve">줄 바꿈</x:String>
+  <x:String x:Key="Text.Diff.TooLarge" xml:space="preserve">DIFF TOO LARGE TO DISPLAY</x:String>
+  <x:String x:Key="Text.Diff.TooLarge.ShowAnyway" xml:space="preserve">SHOW ANYWAY</x:String>
+  <x:String x:Key="Text.Diff.TooLarge.Tip" xml:space="preserve">The diff output exceeds {0} MB. Loading it may make SourceGit unresponsive for a while.</x:String>
   <x:String x:Key="Text.Diff.UseMerger" xml:space="preserve">병합 도구에서 열기</x:String>
   <x:String x:Key="Text.Diff.VisualLines.All" xml:space="preserve">모든 줄 표시</x:String>
   <x:String x:Key="Text.Diff.VisualLines.Decr" xml:space="preserve">표시 줄 수 줄이기</x:String>

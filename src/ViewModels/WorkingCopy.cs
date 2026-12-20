@@ -75,6 +75,14 @@ namespace SourceGit.ViewModels
             return included == 0 ? false : null;
         }
 
+        public bool HasPartialExclusions(Models.Change change, Models.TextDiff diff)
+        {
+            if (!CanPartiallySelect(change) || diff == null)
+                return false;
+
+            return FindPartialSelection(change.Path, diff)?.HasExclusions == true;
+        }
+
         public void TogglePartialHunk(Models.Change change, Models.TextDiff diff, int hunkStart, int hunkEnd)
         {
             if (!CanPartiallySelect(change) || diff == null)
