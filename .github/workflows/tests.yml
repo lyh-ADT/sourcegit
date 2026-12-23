@@ -22,3 +22,18 @@ jobs:
 
       - name: Run tests
         run: dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj -c Debug --logger "console;verbosity=normal"
+
+  rust-core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v6
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust core tests
+        run: cargo test --workspace

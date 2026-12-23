@@ -35,6 +35,10 @@ They cover combining staged/unstaged statuses, changelist assignment/move/rename
 - Git command output is buffered and sent to the UI in batches. Previously every output line did a synchronous UI dispatch and a one-line `TextEditor` append, which could block git's output pipes and freeze the app on verbose operations (especially with CRLF-heavy output).
 - Text diffs larger than 5 MB are stopped early and replaced by a placeholder with a **Show Anyway** button, instead of parsing and rendering a generated/minified file. The hunk/line checkbox gutter also avoids scanning the entire diff for every visible line.
 
+### Rust core prototype
+
+The experimental, UI-independent Rust prototype lives in `rust/` and currently mirrors the status porcelain-v2 parser, unified diff parser, partial-file builder and commit numstat parser. It is not wired into the Avalonia application yet; the crates are meant for parity tests and benchmarks before any FFI/sidecar integration. Run `cargo test --workspace` from `rust/` to test it and `cargo run -p sourcegit-bench --release` to benchmark the parsers.
+
 ### Safety and rollback
 
 - **Commits** are created with normal `git commit` (temporary index for the selected files), so `reset`, `revert`, `reflog` and SourceGit's existing history operations all work as usual. Unchecked files, including staged ones, are not modified.

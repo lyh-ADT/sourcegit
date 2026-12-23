@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "crates/sourcegit-core",
+    "crates/sourcegit-bench",
+]
+resolver = "2"

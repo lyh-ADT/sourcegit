@@ -29,6 +29,9 @@ node_modules/
 package.json
 package-lock.json
 
+# Rust core workspace
+rust/target/
+
 
 # Flatpak
 !build/resources/flatpak
