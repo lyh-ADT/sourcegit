@@ -93,6 +93,9 @@ public class RustCoreDifferentialTests
                 excludedDeletions);
             Assert.Equal(expectedPartial, sidecarPartial);
 
+            var sidecarDiff = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+            AssertDiffResultsEqual(diffResult, sidecarDiff);
+
             var diffCommand = new Diff(repo.Path, DiffOption.Combined(change), 0, false, false);
             await diffCommand.ReadAsync();
             Assert.NotNull(diffCommand.RawOutput);
@@ -228,6 +231,73 @@ public class RustCoreDifferentialTests
                 "one\ntwo\nthree",
                 Array.Empty<int>(),
                 Array.Empty<int>()),
+            new DiffCase(
+                "nonl-del.txt",
+                "one\ntwo",
+                "one\nTWO\n",
+                Array.Empty<int>(),
+                Array.Empty<int>()),
+            new DiffCase(
+                "inline.txt",
+                "abc def ghi\n",
+                "abc deg ghi\n",
+                Array.Empty<int>(),
+                Array.Empty<int>()),
+            new DiffCase(
+                "cjk.txt",
+                "你好，世界\n",
+                "你好，朋友\n",
+                Array.Empty<int>(),
+                Array.Empty<int>()),
+            new DiffCase(
+                "lfs.bin",
+                "version https://git-lfs.github.com/spec/v1\noid sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nsize 12\n",
+                "version https://git-lfs.github.com/spec/v1\noid sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nsize 34\n",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
+            new DiffCase(
+                "lfs-new.bin",
+                "",
+                "version https://git-lfs.github.com/spec/v1\noid sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\nsize 56\n",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
+            new DiffCase(
+                "lfs-del.bin",
+                "version https://git-lfs.github.com/spec/v1\noid sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\nsize 78\n",
+                "",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
+            new DiffCase(
+                "sub.txt",
+                "Subproject commit 1111111111111111111111111111111111111111\n",
+                "Subproject commit 2222222222222222222222222222222222222222\n",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
+            new DiffCase(
+                "inline-many.txt",
+                string.Join("  ", Enumerable.Range(0, 20).Select(i => "old" + i)) + "\n",
+                string.Join("  ", Enumerable.Range(0, 20).Select(i => "new" + i)) + "\n",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
+            new DiffCase(
+                "inline-long.txt",
+                new string('a', 1100) + "\n",
+                new string('a', 1099) + "b\n",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
+            new DiffCase(
+                "unicode.txt",
+                "Привет мир 😀 café\n",
+                "Привет мир 😃 cafe\n",
+                Array.Empty<int>(),
+                Array.Empty<int>(),
+                true),
         };
 
         using var repo = new TestRepo();
@@ -245,8 +315,6 @@ public class RustCoreDifferentialTests
         {
             var change = new Change { Path = item.Path, WorkTree = ChangeState.Modified };
             var diffResult = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
-            Assert.NotNull(diffResult.TextDiff);
-            var parsed = diffResult.TextDiff;
 
             var rawBytes = repo.GitBytes(
                 "diff",
@@ -261,7 +329,13 @@ public class RustCoreDifferentialTests
 
             var parseResult = await RunCliAsync(cli, new[] { "parse-diff" }, rawBytes);
             Assert.True(parseResult.ExitCode == 0, parseResult.Stderr);
-            AssertDiffMatches(parsed, Encoding.UTF8.GetString(parseResult.Stdout));
+            AssertDiffMatches(diffResult, Encoding.UTF8.GetString(parseResult.Stdout));
+
+            if (item.SkipPartial)
+                continue;
+
+            Assert.NotNull(diffResult.TextDiff);
+            var parsed = diffResult.TextDiff;
 
             var oldBytes = Encoding.UTF8.GetBytes(item.OldContent);
             var expected = PartialChangeBuilder.Build(
@@ -307,17 +381,301 @@ public class RustCoreDifferentialTests
         }
     }
 
-    private static void AssertDiffMatches(TextDiff expected, string json)
+    [Fact]
+    public async Task InlineHighlighting_MatchesCSharp()
+    {
+        var pairs = new[]
+        {
+            ("abc", "abd"),
+            ("abc def", "abc deg"),
+            ("one two three four", "one TWO three FOUR"),
+            ("Привет мир 😀 café", "Привет мир 😃 cafe"),
+            ("你好，世界", "你好，朋友"),
+            ("a,b;c!", "a.b:c?"),
+            ("e\u0301", "e"),
+            ("abc", "abcdef"),
+            (
+                string.Join("  ", Enumerable.Range(0, 20).Select(i => "old" + i)),
+                string.Join("  ", Enumerable.Range(0, 20).Select(i => "new" + i))),
+            (new string('a', 1100), new string('a', 1099) + "b"),
+        };
+
+        var cli = FindRustCli();
+        if (cli == null)
+            return;
+
+        foreach (var pair in pairs)
+        {
+            var raw = Encoding.UTF8.GetBytes($"@@ -1 +1 @@\n-{pair.Item1}\n+{pair.Item2}\n");
+            var result = await RunCliAsync(cli, new[] { "parse-diff" }, raw);
+            Assert.True(result.ExitCode == 0, result.Stderr);
+            using var document = JsonDocument.Parse(result.Stdout);
+            var textDiff = document.RootElement.GetProperty("text_diff");
+            Assert.Equal(JsonValueKind.Object, textDiff.ValueKind);
+            var lines = textDiff.GetProperty("lines");
+            Assert.Equal(3, lines.GetArrayLength());
+            Assert.Equal("Deleted", lines[1].GetProperty("kind").GetString());
+            Assert.Equal("Added", lines[2].GetProperty("kind").GetString());
+            AssertHighlightsMatch(ExpectedHighlights(pair.Item1, pair.Item2, true), lines[1]);
+            AssertHighlightsMatch(ExpectedHighlights(pair.Item1, pair.Item2, false), lines[2]);
+        }
+    }
+
+    [Fact]
+    public async Task DiffResultModesAndBinary_MatchCSharp()
+    {
+        using var repo = new TestRepo();
+        repo.Write("old.txt", "old\n");
+        repo.Write("mode.sh", "echo hi\n");
+        repo.Write("binary.bin", "a\0b");
+        repo.CommitAll("init");
+
+        repo.Delete("old.txt");
+        repo.Write("new.txt", "new line\nsecond line\n");
+        repo.Git("add", "new.txt");
+        repo.Write("binary.bin", "a\0c");
+        repo.Git("update-index", "--chmod=+x", "mode.sh");
+
+        var changes = new[]
+        {
+            new Change { Path = "old.txt", WorkTree = ChangeState.Deleted },
+            new Change { Path = "new.txt", Index = ChangeState.Added },
+            new Change { Path = "mode.sh", WorkTree = ChangeState.Modified },
+            new Change { Path = "binary.bin", WorkTree = ChangeState.Modified },
+        };
+
+        var cli = FindRustCli();
+        if (cli == null)
+            return;
+
+        foreach (var change in changes)
+        {
+            var expected = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+            Assert.False(expected.IsTooLarge);
+            var raw = repo.GitBytes(
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--full-index",
+                "--patch",
+                "--unified=0",
+                "HEAD",
+                "--",
+                change.Path);
+
+            var result = await RunCliAsync(cli, new[] { "parse-diff" }, raw);
+            Assert.True(result.ExitCode == 0, result.Stderr);
+            AssertDiffMatches(expected, Encoding.UTF8.GetString(result.Stdout));
+        }
+    }
+
+    [Fact]
+    public async Task DiffSidecar_MatchesCSharpFallback()
+    {
+        const string lfsOld = "version https://git-lfs.github.com/spec/v1\noid sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nsize 12\n";
+        const string lfsNew = "version https://git-lfs.github.com/spec/v1\noid sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\nsize 34\n";
+
+        using var repo = new TestRepo();
+        repo.Write("inline.txt", "abc def ghi\n");
+        repo.Write("lfs.bin", lfsOld);
+        repo.Write("sub.txt", "Subproject commit 1111111111111111111111111111111111111111\n");
+        repo.Write("binary.bin", "a\0b");
+        repo.Write("old.txt", "old\n");
+        repo.Write("mode.sh", "echo hi\n");
+        repo.CommitAll("init");
+
+        repo.Write("inline.txt", "abc deg ghi\n");
+        repo.Write("lfs.bin", lfsNew);
+        repo.Write("sub.txt", "Subproject commit 2222222222222222222222222222222222222222\n");
+        repo.Write("binary.bin", "a\0c");
+        repo.Delete("old.txt");
+        repo.Write("new.txt", "new line\n");
+        repo.Git("add", "new.txt");
+        repo.Git("update-index", "--chmod=+x", "mode.sh");
+
+        var changes = new[]
+        {
+            new Change { Path = "inline.txt", WorkTree = ChangeState.Modified },
+            new Change { Path = "lfs.bin", WorkTree = ChangeState.Modified },
+            new Change { Path = "sub.txt", WorkTree = ChangeState.Modified },
+            new Change { Path = "binary.bin", WorkTree = ChangeState.Modified },
+            new Change { Path = "old.txt", WorkTree = ChangeState.Deleted },
+            new Change { Path = "new.txt", Index = ChangeState.Added },
+            new Change { Path = "mode.sh", WorkTree = ChangeState.Modified },
+        };
+
+        var cli = FindRustCli();
+        if (cli == null)
+            return;
+
+        var expected = new List<DiffResult>();
+        foreach (var change in changes)
+            expected.Add(await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync());
+
+        var oldCli = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_CLI");
+        var oldSidecar = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", cli);
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", "1");
+        try
+        {
+            Assert.True(RustSidecar.IsEnabled);
+            for (var i = 0; i < changes.Length; i++)
+            {
+                var actual = await new Diff(repo.Path, DiffOption.Combined(changes[i]), 0, false, false).ReadAsync();
+                AssertDiffResultsEqual(expected[i], actual);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", oldCli);
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", oldSidecar);
+        }
+    }
+
+    private static List<(int Start, int End)> ExpectedHighlights(string oldValue, string newValue, bool deleted)
+    {
+        var result = new List<(int Start, int End)>();
+        if (oldValue.Length > 1024 || newValue.Length > 1024)
+            return result;
+
+        var chunks = TextInlineChange.Compare(oldValue, newValue);
+        if (chunks.Count > 16)
+            return result;
+
+        foreach (var chunk in chunks)
+        {
+            var start = deleted ? chunk.DeletedStart : chunk.AddedStart;
+            var count = deleted ? chunk.DeletedCount : chunk.AddedCount;
+            if (count > 0)
+                result.Add((start, start + count - 1));
+        }
+
+        return result;
+    }
+
+    private static void AssertHighlightsMatch(List<(int Start, int End)> expected, JsonElement line)
+    {
+        var actual = line.GetProperty("highlights");
+        Assert.Equal(expected.Count, actual.GetArrayLength());
+        for (var i = 0; i < expected.Count; i++)
+        {
+            Assert.Equal(expected[i].Start, actual[i].GetProperty("start").GetInt32());
+            Assert.Equal(expected[i].End, actual[i].GetProperty("end").GetInt32());
+        }
+    }
+
+    private static void AssertDiffResultsEqual(DiffResult expected, DiffResult actual)
+    {
+        Assert.Equal(expected.IsBinary, actual.IsBinary);
+        Assert.Equal(expected.IsSubmoduleChange, actual.IsSubmoduleChange);
+        Assert.Equal(expected.IsTooLarge, actual.IsTooLarge);
+        Assert.Equal(expected.OldHash, actual.OldHash);
+        Assert.Equal(expected.NewHash, actual.NewHash);
+        Assert.Equal(expected.OldMode, actual.OldMode);
+        Assert.Equal(expected.NewMode, actual.NewMode);
+
+        if (expected.LFSDiff == null)
+        {
+            Assert.Null(actual.LFSDiff);
+        }
+        else
+        {
+            Assert.NotNull(actual.LFSDiff);
+            Assert.Equal(expected.LFSDiff.Old.Oid, actual.LFSDiff.Old.Oid);
+            Assert.Equal(expected.LFSDiff.Old.Size, actual.LFSDiff.Old.Size);
+            Assert.Equal(expected.LFSDiff.New.Oid, actual.LFSDiff.New.Oid);
+            Assert.Equal(expected.LFSDiff.New.Size, actual.LFSDiff.New.Size);
+        }
+
+        if (expected.TextDiff == null)
+        {
+            Assert.Null(actual.TextDiff);
+            return;
+        }
+
+        Assert.NotNull(actual.TextDiff);
+        var expectedText = expected.TextDiff;
+        var actualText = actual.TextDiff;
+        Assert.Equal(expectedText.MaxLineNumber, actualText.MaxLineNumber);
+        Assert.Equal(expectedText.AddedLines, actualText.AddedLines);
+        Assert.Equal(expectedText.DeletedLines, actualText.DeletedLines);
+        Assert.Equal(expectedText.OldMode, actualText.OldMode);
+        Assert.Equal(expectedText.NewMode, actualText.NewMode);
+        Assert.Equal(expectedText.OldHash, actualText.OldHash);
+        Assert.Equal(expectedText.NewHash, actualText.NewHash);
+        Assert.Equal(expectedText.Lines.Count, actualText.Lines.Count);
+
+        for (var i = 0; i < expectedText.Lines.Count; i++)
+        {
+            var expectedLine = expectedText.Lines[i];
+            var actualLine = actualText.Lines[i];
+            Assert.Equal(expectedLine.Type, actualLine.Type);
+            Assert.Equal(expectedLine.Content, actualLine.Content);
+            Assert.Equal(expectedLine.OldLineNumber, actualLine.OldLineNumber);
+            Assert.Equal(expectedLine.NewLineNumber, actualLine.NewLineNumber);
+            Assert.Equal(expectedLine.NoNewLineEndOfFile, actualLine.NoNewLineEndOfFile);
+            Assert.Equal(
+                Convert.ToHexString(expectedLine.RawContent ?? Array.Empty<byte>()),
+                Convert.ToHexString(actualLine.RawContent ?? Array.Empty<byte>()));
+            Assert.Equal(expectedLine.Highlights.Count, actualLine.Highlights.Count);
+            for (var j = 0; j < expectedLine.Highlights.Count; j++)
+            {
+                Assert.Equal(expectedLine.Highlights[j].Start, actualLine.Highlights[j].Start);
+                Assert.Equal(expectedLine.Highlights[j].End, actualLine.Highlights[j].End);
+            }
+        }
+    }
+
+    private static void AssertDiffMatches(DiffResult expected, string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        Assert.Equal(expected.OldHash, root.GetProperty("old_hash").GetString());
-        Assert.Equal(expected.NewHash, root.GetProperty("new_hash").GetString());
-        Assert.Equal(expected.AddedLines, root.GetProperty("added_lines").GetInt32());
-        Assert.Equal(expected.DeletedLines, root.GetProperty("deleted_lines").GetInt32());
-        Assert.Equal(expected.Lines.Count, root.GetProperty("lines").GetArrayLength());
+        AssertNullableString(expected.OldHash, root.GetProperty("old_hash"));
+        AssertNullableString(expected.NewHash, root.GetProperty("new_hash"));
+        AssertNullableInt(expected.OldMode, root.GetProperty("old_mode"));
+        AssertNullableInt(expected.NewMode, root.GetProperty("new_mode"));
+        Assert.Equal(expected.IsBinary, root.GetProperty("is_binary").GetBoolean());
+        Assert.Equal(expected.IsSubmoduleChange, root.GetProperty("is_submodule_change").GetBoolean());
 
-        var lines = root.GetProperty("lines");
+        var expectedLfs = expected.LFSDiff;
+        var actualLfs = root.GetProperty("lfs_diff");
+        if (expectedLfs == null)
+        {
+            Assert.Equal(JsonValueKind.Null, actualLfs.ValueKind);
+        }
+        else
+        {
+            Assert.Equal(JsonValueKind.Object, actualLfs.ValueKind);
+            Assert.Equal(expectedLfs.Old.Oid, actualLfs.GetProperty("old").GetProperty("oid").GetString());
+            Assert.Equal(expectedLfs.Old.Size, actualLfs.GetProperty("old").GetProperty("size").GetInt64());
+            Assert.Equal(expectedLfs.New.Oid, actualLfs.GetProperty("new").GetProperty("oid").GetString());
+            Assert.Equal(expectedLfs.New.Size, actualLfs.GetProperty("new").GetProperty("size").GetInt64());
+        }
+
+        var expectedText = expected.TextDiff;
+        var actualText = root.GetProperty("text_diff");
+        if (expectedText == null)
+        {
+            Assert.Equal(JsonValueKind.Null, actualText.ValueKind);
+            return;
+        }
+
+        Assert.Equal(JsonValueKind.Object, actualText.ValueKind);
+        AssertTextDiffMatches(expectedText, actualText);
+    }
+
+    private static void AssertTextDiffMatches(TextDiff expected, JsonElement actual)
+    {
+        Assert.Equal(expected.MaxLineNumber, actual.GetProperty("max_line_number").GetInt32());
+        Assert.Equal(expected.AddedLines, actual.GetProperty("added_lines").GetInt32());
+        Assert.Equal(expected.DeletedLines, actual.GetProperty("deleted_lines").GetInt32());
+        AssertNullableInt(expected.OldMode, actual.GetProperty("old_mode"));
+        AssertNullableInt(expected.NewMode, actual.GetProperty("new_mode"));
+        AssertNullableString(expected.OldHash, actual.GetProperty("old_hash"));
+        AssertNullableString(expected.NewHash, actual.GetProperty("new_hash"));
+        Assert.Equal(expected.Lines.Count, actual.GetProperty("lines").GetArrayLength());
+
+        var lines = actual.GetProperty("lines");
         for (var i = 0; i < expected.Lines.Count; i++)
         {
             var expectedLine = expected.Lines[i];
@@ -330,7 +688,27 @@ public class RustCoreDifferentialTests
             Assert.Equal(
                 Convert.ToHexString(expectedLine.RawContent ?? Array.Empty<byte>()).ToLowerInvariant(),
                 actualLine.GetProperty("raw_content_hex").GetString());
+
+            var actualHighlights = actualLine.GetProperty("highlights");
+            Assert.Equal(expectedLine.Highlights.Count, actualHighlights.GetArrayLength());
+            for (var j = 0; j < expectedLine.Highlights.Count; j++)
+            {
+                Assert.Equal(expectedLine.Highlights[j].Start, actualHighlights[j].GetProperty("start").GetInt32());
+                Assert.Equal(expectedLine.Highlights[j].End, actualHighlights[j].GetProperty("end").GetInt32());
+            }
         }
+    }
+
+    private static void AssertNullableString(string expected, JsonElement actual)
+    {
+        var actualValue = actual.ValueKind == JsonValueKind.Null ? string.Empty : actual.GetString();
+        Assert.Equal(expected ?? string.Empty, actualValue);
+    }
+
+    private static void AssertNullableInt(int expected, JsonElement actual)
+    {
+        var actualValue = actual.ValueKind == JsonValueKind.Null ? 0 : actual.GetInt32();
+        Assert.Equal(expected, actualValue);
     }
 
     private static string FindRustCli()
@@ -401,7 +779,8 @@ public class RustCoreDifferentialTests
         string OldContent,
         string NewContent,
         int[] ExcludeAdditions,
-        int[] ExcludeDeletions);
+        int[] ExcludeDeletions,
+        bool SkipPartial = false);
 
     private sealed record RustResult(int ExitCode, byte[] Stdout, string Stderr);
 }

@@ -32,6 +32,13 @@ jobs:
           SOURCEGIT_REQUIRE_RUST_CLI: "1"
         run: dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj -c Debug --logger "console;verbosity=normal"
 
+      - name: Run tests with Rust sidecar
+        env:
+          SOURCEGIT_RUST_CLI: ${{ github.workspace }}/rust/target/release/sourcegit-cli
+          SOURCEGIT_REQUIRE_RUST_CLI: "1"
+          SOURCEGIT_RUST_SIDECAR: "1"
+        run: dotnet test tests/SourceGit.Tests/SourceGit.Tests.csproj -c Debug --no-build --logger "console;verbosity=normal"
+
   rust-core:
     runs-on: ubuntu-latest
     defaults:

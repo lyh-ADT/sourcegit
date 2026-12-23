@@ -90,7 +90,20 @@ namespace SourceGit.Commands
                 }
 
                 if (RustSidecar.IsEnabled)
-                    RawOutput = ms.ToArray();
+                {
+                    var raw = ms.ToArray();
+                    RawOutput = raw;
+
+                    if (!_result.IsTooLarge)
+                    {
+                        var parsedBySidecar = await RustSidecar.TryParseDiffAsync(raw, CancellationToken).ConfigureAwait(false);
+                        if (parsedBySidecar != null)
+                        {
+                            await proc.WaitForExitAsync(CancellationToken).ConfigureAwait(false);
+                            return parsedBySidecar;
+                        }
+                    }
+                }
 
                 if (ms.TryGetBuffer(out var buffer))
                 {

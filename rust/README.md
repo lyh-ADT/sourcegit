@@ -2,7 +2,7 @@
 
 This workspace contains the first, UI-independent pieces of the planned Rust migration:
 
-- `crates/sourcegit-core`: status porcelain-v2 parser, unified diff parser, partial-file builder, and commit numstat parser.
+- `crates/sourcegit-core`: status porcelain-v2 parser, full unified diff parser (inline highlights, LFS pointers and submodule pointers), partial-file builder, and commit numstat parser.
 - `crates/sourcegit-cli`: stdin/stdout bridge used by the C# differential tests and future sidecar integration.
 - `crates/sourcegit-bench`: dependency-free synthetic benchmark for the parsers and partial-file builder.
 
@@ -20,11 +20,12 @@ The C# test suite includes `RustCoreDifferentialTests`, which runs the CLI on re
 
 ## Opt-in C# sidecar
 
-The Avalonia application has an opt-in bridge for the first three operations:
+The Avalonia application has an opt-in bridge for:
 
 - status parsing in `QueryLocalChanges`;
 - numstat parsing in `QueryCommitLineStats`;
-- partial-file generation in `WorkingCopy`'s commit planner.
+- partial-file generation in `WorkingCopy`'s commit planner;
+- full diff parsing in `Commands.Diff` (including inline highlights, LFS and submodule results).
 
 Enable it with:
 
@@ -33,4 +34,4 @@ export SOURCEGIT_RUST_SIDECAR=1
 export SOURCEGIT_RUST_CLI=/path/to/sourcegit-cli
 ```
 
-If the CLI is unavailable or returns an error, the C# implementation is used as fallback. The diff parser itself is still C# because the Rust prototype does not yet reproduce inline highlights/LFS/submodule handling; do not replace it until those are ported and differentially tested.
+If the CLI is unavailable or returns an error, the C# implementation is used as fallback. The diff size limit remains in C#: when a diff exceeds 5 MB the sidecar is skipped and the existing too-large path is used. Windows CI publishes `sourcegit-cli.exe` next to `SourceGit.exe`, so only the opt-in environment variable is needed there; on other platforms the CLI must be provided separately.

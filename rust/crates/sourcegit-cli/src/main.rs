@@ -3,10 +3,11 @@ use std::error::Error;
 use std::fs;
 use std::io::{self, Read, Write};
 
-use sourcegit_core::diff::{DiffLineKind, TextDiff};
+use sourcegit_core::diff::{DiffLineKind, DiffResult, TextDiff};
 use sourcegit_core::status::{Change, ChangeState, ConflictReason};
 use sourcegit_core::{
-    build_partial_file, parse_commit_numstats, parse_status_v2, parse_text_diff, CommitLineStats,
+    build_partial_file, parse_commit_numstats, parse_diff, parse_status_v2, parse_text_diff,
+    CommitLineStats,
 };
 
 fn main() {
@@ -26,8 +27,8 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
         Some("parse-diff") => {
             let input = read_stdin()?;
-            let diff = parse_text_diff(&input);
-            print(&diff_to_json(&diff))?;
+            let result = parse_diff(&input);
+            print(&diff_to_json(&result))?;
         }
         Some("parse-numstat") => {
             let input = read_stdin()?;
@@ -163,20 +164,43 @@ fn status_to_json(changes: &[Change]) -> String {
     out
 }
 
-fn diff_to_json(diff: &TextDiff) -> String {
+fn diff_to_json(result: &DiffResult) -> String {
     let mut out = String::from("{\"old_hash\":");
-    out.push_str(&json_nullable_string(diff.old_hash.as_deref()));
+    out.push_str(&json_nullable_string(result.old_hash.as_deref()));
     out.push_str(",\"new_hash\":");
-    out.push_str(&json_nullable_string(diff.new_hash.as_deref()));
+    out.push_str(&json_nullable_string(result.new_hash.as_deref()));
     out.push_str(",\"old_mode\":");
-    out.push_str(&json_nullable_u32(diff.old_mode));
+    out.push_str(&json_nullable_u32(result.old_mode));
     out.push_str(",\"new_mode\":");
-    out.push_str(&json_nullable_u32(diff.new_mode));
+    out.push_str(&json_nullable_u32(result.new_mode));
     out.push_str(&format!(
-        ",\"added_lines\":{},\"deleted_lines\":{},\"is_binary\":{}",
-        diff.added_lines, diff.deleted_lines, diff.is_binary
+        ",\"is_binary\":{},\"is_submodule_change\":{}",
+        result.is_binary, result.is_submodule_change
     ));
-    out.push_str(",\"lines\":[");
+    out.push_str(",\"lfs_diff\":");
+    if let Some(lfs) = &result.lfs_diff {
+        out.push_str(&format!(
+            "{{\"old\":{{\"oid\":{},\"size\":{}}},\"new\":{{\"oid\":{},\"size\":{}}}}}",
+            json_string(&lfs.old.oid),
+            lfs.old.size,
+            json_string(&lfs.new.oid),
+            lfs.new.size
+        ));
+    } else {
+        out.push_str("null");
+    }
+    out.push_str(",\"text_diff\":");
+    if let Some(text_diff) = &result.text_diff {
+        out.push_str(&text_diff_to_json(text_diff));
+    } else {
+        out.push_str("null");
+    }
+    out.push('}');
+    out
+}
+
+fn text_diff_to_json(diff: &TextDiff) -> String {
+    let mut out = String::from("{\"lines\":[");
     for (index, line) in diff.lines.iter().enumerate() {
         if index > 0 {
             out.push(',');
@@ -191,9 +215,32 @@ fn diff_to_json(diff: &TextDiff) -> String {
             ",\"old_line_number\":{},\"new_line_number\":{},\"no_newline_at_eof\":{}",
             line.old_line_number, line.new_line_number, line.no_newline_at_eof
         ));
+        out.push_str(",\"highlights\":[");
+        for (highlight_index, highlight) in line.highlights.iter().enumerate() {
+            if highlight_index > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "{{\"start\":{},\"end\":{}}}",
+                highlight.start, highlight.end
+            ));
+        }
+        out.push(']');
         out.push('}');
     }
-    out.push_str("]}");
+    out.push_str(&format!(
+        "],\"max_line_number\":{},\"added_lines\":{},\"deleted_lines\":{}",
+        diff.max_line_number, diff.added_lines, diff.deleted_lines
+    ));
+    out.push_str(",\"old_mode\":");
+    out.push_str(&json_nullable_u32(diff.old_mode));
+    out.push_str(",\"new_mode\":");
+    out.push_str(&json_nullable_u32(diff.new_mode));
+    out.push_str(",\"old_hash\":");
+    out.push_str(&json_nullable_string(diff.old_hash.as_deref()));
+    out.push_str(",\"new_hash\":");
+    out.push_str(&json_nullable_string(diff.new_hash.as_deref()));
+    out.push('}');
     out
 }
 

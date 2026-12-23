@@ -111,6 +111,132 @@ namespace SourceGit.Commands
             }
         }
 
+        public static async Task<Models.DiffResult> TryParseDiffAsync(byte[] input, CancellationToken cancellationToken = default)
+        {
+            if (!IsEnabled)
+                return null;
+
+            var result = await RunAsync("parse-diff", Array.Empty<string>(), input, cancellationToken).ConfigureAwait(false);
+            if (result == null || result.ExitCode != 0)
+                return null;
+
+            try
+            {
+                using var document = JsonDocument.Parse(result.StdOut);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    return null;
+
+                var output = new Models.DiffResult()
+                {
+                    OldHash = ReadNullableString(root, "old_hash"),
+                    NewHash = ReadNullableString(root, "new_hash"),
+                    OldMode = ReadNullableInt(root, "old_mode"),
+                    NewMode = ReadNullableInt(root, "new_mode"),
+                    IsBinary = root.GetProperty("is_binary").GetBoolean(),
+                    IsSubmoduleChange = root.GetProperty("is_submodule_change").GetBoolean(),
+                };
+
+                if (root.TryGetProperty("lfs_diff", out var lfs) && lfs.ValueKind != JsonValueKind.Null)
+                {
+                    if (lfs.ValueKind != JsonValueKind.Object)
+                        return null;
+
+                    var old = lfs.GetProperty("old");
+                    var @new = lfs.GetProperty("new");
+                    output.LFSDiff = new Models.LFSDiff()
+                    {
+                        Old = new Models.LFSObject()
+                        {
+                            Oid = old.GetProperty("oid").GetString() ?? string.Empty,
+                            Size = old.GetProperty("size").GetInt64(),
+                        },
+                        New = new Models.LFSObject()
+                        {
+                            Oid = @new.GetProperty("oid").GetString() ?? string.Empty,
+                            Size = @new.GetProperty("size").GetInt64(),
+                        },
+                    };
+                }
+
+                if (root.TryGetProperty("text_diff", out var textDiff) && textDiff.ValueKind != JsonValueKind.Null)
+                    output.TextDiff = ParseTextDiff(textDiff);
+
+                return output;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static Models.TextDiff ParseTextDiff(JsonElement element)
+        {
+            var diff = new Models.TextDiff()
+            {
+                MaxLineNumber = element.GetProperty("max_line_number").GetInt32(),
+                AddedLines = element.GetProperty("added_lines").GetInt32(),
+                DeletedLines = element.GetProperty("deleted_lines").GetInt32(),
+                OldMode = ReadNullableInt(element, "old_mode"),
+                NewMode = ReadNullableInt(element, "new_mode"),
+                OldHash = ReadNullableString(element, "old_hash"),
+                NewHash = ReadNullableString(element, "new_hash"),
+            };
+
+            var lines = element.GetProperty("lines");
+            if (lines.ValueKind != JsonValueKind.Array)
+                throw new JsonException("text_diff.lines must be an array");
+
+            foreach (var item in lines.EnumerateArray())
+            {
+                var kind = item.GetProperty("kind").GetString();
+                if (!Enum.TryParse<Models.TextDiffLineType>(kind, out var type))
+                    throw new JsonException("unknown diff line kind");
+
+                var rawHex = item.GetProperty("raw_content_hex").GetString() ?? string.Empty;
+                var rawContent = type == Models.TextDiffLineType.Indicator ? null : Convert.FromHexString(rawHex);
+                var line = new Models.TextDiffLine(
+                    type,
+                    item.GetProperty("content").GetString() ?? string.Empty,
+                    rawContent,
+                    item.GetProperty("old_line_number").GetInt32(),
+                    item.GetProperty("new_line_number").GetInt32())
+                {
+                    NoNewLineEndOfFile = item.GetProperty("no_newline_at_eof").GetBoolean(),
+                };
+
+                if (item.TryGetProperty("highlights", out var highlights) && highlights.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var highlight in highlights.EnumerateArray())
+                    {
+                        var start = highlight.GetProperty("start").GetInt32();
+                        var end = highlight.GetProperty("end").GetInt32();
+                        line.Highlights.Add(new Models.TextRange(start, end - start + 1));
+                    }
+                }
+
+                diff.Lines.Add(line);
+            }
+
+            return diff;
+        }
+
+        private static string ReadNullableString(JsonElement element, string property)
+        {
+            if (!element.TryGetProperty(property, out var value) || value.ValueKind == JsonValueKind.Null)
+                return string.Empty;
+
+            return value.GetString() ?? string.Empty;
+        }
+
+        private static int ReadNullableInt(JsonElement element, string property)
+        {
+            if (!element.TryGetProperty(property, out var value) || value.ValueKind == JsonValueKind.Null)
+                return 0;
+
+            return value.GetInt32();
+        }
+
         public static async Task<byte[]> TryBuildPartialAsync(
             byte[] oldContent,
             byte[] diffContent,

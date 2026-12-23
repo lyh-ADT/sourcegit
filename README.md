@@ -37,9 +37,9 @@ They cover combining staged/unstaged statuses, changelist assignment/move/rename
 
 ### Rust core prototype
 
-The experimental, UI-independent Rust prototype lives in `rust/` and currently mirrors the status porcelain-v2 parser, unified diff parser, partial-file builder and commit numstat parser. Run `cargo test --workspace` from `rust/` to test it and `cargo run -p sourcegit-bench --release` to benchmark the parsers. `cargo run -p sourcegit-cli -- <command>` exposes the parsers/partial builder over stdin/stdout; C# differential tests invoke that CLI and compare against the existing implementations.
+The experimental, UI-independent Rust prototype lives in `rust/` and currently mirrors the status porcelain-v2 parser, full unified diff parser (inline highlights, LFS and submodule detection), partial-file builder and commit numstat parser. Run `cargo test --workspace` from `rust/` to test it and `cargo run -p sourcegit-bench --release` to benchmark the parsers. `cargo run -p sourcegit-cli -- <command>` exposes the parsers/partial builder over stdin/stdout; C# differential tests invoke that CLI and compare all diff fields against the existing implementations.
 
-The Rust sidecar is opt-in (`SOURCEGIT_RUST_SIDECAR=1` plus `SOURCEGIT_RUST_CLI=/path/to/sourcegit-cli`) and currently covers status parsing, numstat parsing and partial-file generation in the C# application, with automatic fallback to C#. It is default off; the diff parser remains C# until inline highlights/LFS/submodule parity is ported.
+The Rust sidecar is opt-in (`SOURCEGIT_RUST_SIDECAR=1` plus `SOURCEGIT_RUST_CLI=/path/to/sourcegit-cli`) and covers status parsing, numstat parsing, partial-file generation and full diff parsing in the C# application, with automatic fallback to C#. It is default off. The 5 MB too-large guard stays in C# and skips the sidecar for oversized diffs. Windows builds ship `sourcegit-cli.exe` alongside `SourceGit.exe`.
 
 ### Safety and rollback
 

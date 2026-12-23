@@ -6,3 +6,6 @@ edition = "2021"
 [lib]
 name = "sourcegit_core"
 path = "src/lib.rs"
+
+[dependencies]
+unicode-general-category = "1.1"
