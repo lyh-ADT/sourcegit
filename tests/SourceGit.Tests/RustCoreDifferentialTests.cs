@@ -30,11 +30,11 @@ public class RustCoreDifferentialTests
 
         var shas = repo.Git("rev-list", "--reverse", "HEAD")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        var expectedStatus = await new QueryLocalChanges(repo.Path, true, true).GetResultAsync();
-        var expectedNumstat = await QueryCommitLineStats.RunAsync(repo.Path, shas);
+        var expectedStatus = await WithSidecarDisabledAsync(() => new QueryLocalChanges(repo.Path, true, true).GetResultAsync());
+        var expectedNumstat = await WithSidecarDisabledAsync(() => QueryCommitLineStats.RunAsync(repo.Path, shas));
 
         var change = new Change { Path = "a.txt", WorkTree = ChangeState.Modified };
-        var diffResult = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+        var diffResult = await WithSidecarDisabledAsync(() => new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync());
         Assert.NotNull(diffResult.TextDiff);
         var oldBytes = Encoding.UTF8.GetBytes("one\ntwo\n");
         var excludedAdditions = new HashSet<int> { 2 };
@@ -58,7 +58,7 @@ public class RustCoreDifferentialTests
         var oldCli = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_CLI");
         var oldSidecar = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
         Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", cli);
-        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", "1");
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", null);
         try
         {
             Assert.True(RustSidecar.IsEnabled);
@@ -146,7 +146,7 @@ public class RustCoreDifferentialTests
             "--ignore-submodules=dirty",
             "--porcelain=v2",
             "-z");
-        var expected = await new QueryLocalChanges(repo.Path, true, true).GetResultAsync();
+        var expected = await WithSidecarDisabledAsync(() => new QueryLocalChanges(repo.Path, true, true).GetResultAsync());
         var result = await RunCliAsync(cli, new[] { "parse-status" }, raw);
 
         Assert.True(result.ExitCode == 0, result.Stderr);
@@ -194,7 +194,7 @@ public class RustCoreDifferentialTests
         args.AddRange(shas);
         var raw = repo.GitBytes(args.ToArray());
 
-        var expected = await QueryCommitLineStats.RunAsync(repo.Path, shas);
+        var expected = await WithSidecarDisabledAsync(() => QueryCommitLineStats.RunAsync(repo.Path, shas));
         var result = await RunCliAsync(cli, new[] { "parse-numstat" }, raw);
 
         Assert.True(result.ExitCode == 0, result.Stderr);
@@ -320,7 +320,7 @@ public class RustCoreDifferentialTests
         foreach (var item in cases)
         {
             var change = new Change { Path = item.Path, WorkTree = ChangeState.Modified };
-            var diffResult = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+            var diffResult = await WithSidecarDisabledAsync(() => new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync());
 
             var rawBytes = repo.GitBytes(
                 "diff",
@@ -456,7 +456,7 @@ public class RustCoreDifferentialTests
 
         foreach (var change in changes)
         {
-            var expected = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+            var expected = await WithSidecarDisabledAsync(() => new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync());
             Assert.False(expected.IsTooLarge);
             var raw = repo.GitBytes(
                 "diff",
@@ -516,12 +516,12 @@ public class RustCoreDifferentialTests
 
         var expected = new List<DiffResult>();
         foreach (var change in changes)
-            expected.Add(await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync());
+            expected.Add(await WithSidecarDisabledAsync(() => new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync()));
 
         var oldCli = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_CLI");
         var oldSidecar = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
         Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", cli);
-        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", "1");
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", null);
         try
         {
             Assert.True(RustSidecar.IsEnabled);
@@ -530,6 +530,37 @@ public class RustCoreDifferentialTests
                 var actual = await new Diff(repo.Path, DiffOption.Combined(changes[i]), 0, false, false).ReadAsync();
                 AssertDiffResultsEqual(expected[i], actual);
             }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", oldCli);
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", oldSidecar);
+        }
+    }
+
+    [Fact]
+    public void SidecarEnabledByDefault_UnlessDisabled()
+    {
+        var cli = FindRustCli();
+        if (cli == null)
+            return;
+
+        var oldCli = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_CLI");
+        var oldSidecar = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
+        try
+        {
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", cli);
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", null);
+            Assert.True(RustSidecar.IsEnabled);
+
+            foreach (var value in new[] { "0", "false", "FALSE", "off", "no" })
+            {
+                Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", value);
+                Assert.False(RustSidecar.IsEnabled);
+            }
+
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", "1");
+            Assert.True(RustSidecar.IsEnabled);
         }
         finally
         {
@@ -715,6 +746,20 @@ public class RustCoreDifferentialTests
     {
         var actualValue = actual.ValueKind == JsonValueKind.Null ? 0 : actual.GetInt32();
         Assert.Equal(expected, actualValue);
+    }
+
+    private static async Task<T> WithSidecarDisabledAsync<T>(Func<Task<T>> action)
+    {
+        var previous = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", "0");
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", previous);
+        }
     }
 
     private static string FindRustCli()

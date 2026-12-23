@@ -9,8 +9,8 @@ using System.Threading.Tasks;
 namespace SourceGit.Commands
 {
     /// <summary>
-    ///     Optional Rust sidecar bridge. It is deliberately opt-in so the existing C# implementation
-    ///     remains the default until the Rust path has been validated on a target platform.
+    ///     Rust sidecar bridge. It is enabled by default when the CLI can be found; set
+    ///     SOURCEGIT_RUST_SIDECAR to 0/false/off/no to use the C# implementation instead.
     /// </summary>
     public static class RustSidecar
     {
@@ -19,8 +19,10 @@ namespace SourceGit.Commands
             get
             {
                 var value = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
-                if (!string.Equals(value, "1", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(value, "0", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(value, "false", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(value, "off", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(value, "no", StringComparison.OrdinalIgnoreCase))
                     return false;
 
                 return !string.IsNullOrEmpty(FindExecutable());
