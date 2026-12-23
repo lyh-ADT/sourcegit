@@ -6,6 +6,12 @@ using SourceGit.Models;
 
 namespace SourceGit.Tests;
 
+[CollectionDefinition("RustSidecar", DisableParallelization = true)]
+public sealed class RustSidecarCollection
+{
+}
+
+[Collection("RustSidecar")]
 public class RustCoreDifferentialTests
 {
     [Fact]

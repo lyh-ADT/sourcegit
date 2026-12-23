@@ -7,6 +7,7 @@ using Avalonia.Media.Fonts;
 using SourceGit.Native;
 
 [assembly: AvaloniaTestApplication(typeof(SourceGit.Tests.TestAppBuilder))]
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace SourceGit.Tests;
 
