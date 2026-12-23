@@ -488,6 +488,7 @@
   <x:String x:Key="Text.Histories.HighlightsInGraph.CurrentBranchAndSelectedCommits" xml:space="preserve">ה־Branch הנוכחי ו־Commits שנבחרו</x:String>
   <x:String x:Key="Text.Histories.HighlightsInGraph.SelectedCommitsOnly" xml:space="preserve">Commits שנבחרו בלבד</x:String>
   <x:String x:Key="Text.Histories.Selected" xml:space="preserve">נבחרו {0} COMMITS</x:String>
+  <x:String x:Key="Text.Histories.Selected.Lines" xml:space="preserve">TOTAL LINES CHANGED:</x:String>
   <x:String x:Key="Text.Histories.ShowColumns" xml:space="preserve">הצג עמודות</x:String>
   <x:String x:Key="Text.Histories.Tips" xml:space="preserve">החזק 'Ctrl' או 'Shift' לבחירת מספר commits.</x:String>
   <x:String x:Key="Text.Histories.Tips.MacOS" xml:space="preserve">החזק ⌘ או ⇧ לבחירת מספר commits.</x:String>

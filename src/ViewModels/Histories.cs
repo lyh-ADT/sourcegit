@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 using Avalonia.Collections;
@@ -143,10 +144,17 @@ namespace SourceGit.ViewModels
             set
             {
                 var oldCount = _selectedCommits.Count;
-                if (SetProperty(ref _selectedCommits, value) && oldCount + value.Count > 0)
-                    PostSelectedCommitsChanged();
+                if (SetProperty(ref _selectedCommits, value))
+                {
+                    if (oldCount + value.Count > 0)
+                        PostSelectedCommitsChanged();
+
+                    UpdateSelectionStats();
+                }
             }
         }
+
+        public CommitSelectionStats SelectionStats { get; } = new CommitSelectionStats();
 
         public object DetailContext
         {
@@ -567,6 +575,98 @@ namespace SourceGit.ViewModels
                 GenerateGraph(_commits);
         }
 
+        private void UpdateSelectionStats()
+        {
+            if (_selectionStatsCancellation is { } previous)
+            {
+                previous.Cancel();
+                _selectionStatsCancellation = null;
+            }
+
+            if (_selectedCommits.Count < 2)
+            {
+                SelectionStats.Reset();
+                return;
+            }
+
+            var missing = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var added = 0;
+            var deleted = 0;
+            foreach (var commit in _selectedCommits)
+            {
+                if (!seen.Add(commit.SHA))
+                    continue;
+
+                if (_commitLineStats.TryGetValue(commit.SHA, out var stats))
+                {
+                    added += stats.AddedLines;
+                    deleted += stats.DeletedLines;
+                }
+                else
+                {
+                    missing.Add(commit.SHA);
+                }
+            }
+
+            SelectionStats.Prepare(_selectedCommits.Count);
+            if (missing.Count == 0)
+            {
+                SelectionStats.SetResult(added, deleted);
+                return;
+            }
+
+            var cancellation = new CancellationTokenSource();
+            _selectionStatsCancellation = cancellation;
+            _ = LoadSelectionStatsAsync(missing, added, deleted, cancellation.Token);
+        }
+
+        private async Task LoadSelectionStatsAsync(List<string> missing, int cachedAdded, int cachedDeleted, CancellationToken token)
+        {
+            try
+            {
+                // Coalesce rapid extensions of a selection (Ctrl/Shift + click) into one query.
+                await Task.Delay(80, token).ConfigureAwait(false);
+                var fetched = await Commands.QueryCommitLineStats.RunAsync(_repo.FullPath, missing, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested)
+                    return;
+
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    foreach (var pair in fetched)
+                        _commitLineStats[pair.Key] = pair.Value;
+
+                    var added = cachedAdded;
+                    var deleted = cachedDeleted;
+                    foreach (var sha in missing)
+                    {
+                        if (_commitLineStats.TryGetValue(sha, out var stats))
+                        {
+                            added += stats.AddedLines;
+                            deleted += stats.DeletedLines;
+                        }
+                    }
+
+                    SelectionStats.SetResult(added, deleted);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer selection superseded this query.
+            }
+            catch
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!token.IsCancellationRequested)
+                        SelectionStats.Fail();
+                });
+            }
+        }
+
         private void GenerateGraph(List<Models.Commit> commits)
         {
             var firstParentOnly = _repo.UIStates.HistoryShowFlags.HasFlag(Models.HistoryShowFlags.FirstParentOnly);
@@ -590,6 +690,8 @@ namespace SourceGit.ViewModels
         private List<Models.Commit> _commits = [];
         private Models.CommitGraph _graph = null;
         private List<Models.Commit> _selectedCommits = [];
+        private readonly Dictionary<string, Models.CommitLineStats> _commitLineStats = new(StringComparer.Ordinal);
+        private CancellationTokenSource _selectionStatsCancellation = null;
         private Models.Bisect _bisect = null;
         private object _detailContext = Models.Null.Instance;
         private bool _ignoreSelectionChange = false;

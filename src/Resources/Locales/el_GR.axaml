@@ -515,6 +515,7 @@
   <x:String x:Key="Text.Histories.HighlightsInGraph.CurrentBranchAndSelectedCommits" xml:space="preserve">Τρέχων κλάδος &amp; επιλεγμένα commits</x:String>
   <x:String x:Key="Text.Histories.HighlightsInGraph.SelectedCommitsOnly" xml:space="preserve">Μόνο τα επιλεγμένα commits</x:String>
   <x:String x:Key="Text.Histories.Selected" xml:space="preserve">ΕΠΙΛΕΓΜΕΝΑ {0} COMMITS</x:String>
+  <x:String x:Key="Text.Histories.Selected.Lines" xml:space="preserve">TOTAL LINES CHANGED:</x:String>
   <x:String x:Key="Text.Histories.ShowColumns" xml:space="preserve">ΕΜΦΑΝΙΣΗ ΣΤΗΛΩΝ</x:String>
   <x:String x:Key="Text.Histories.Tips" xml:space="preserve">Κρατήστε 'Ctrl' ή 'Shift' για να επιλέξετε πολλαπλά commits.</x:String>
   <x:String x:Key="Text.Histories.Tips.MacOS" xml:space="preserve">Κρατήστε ⌘ ή ⇧ για να επιλέξετε πολλαπλά commits.</x:String>

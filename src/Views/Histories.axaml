@@ -355,7 +355,35 @@
           </DataTemplate>
 
           <DataTemplate DataType="vm:RevisionCompare">
-            <TabControl SelectedIndex="1" Padding="0">
+            <Grid RowDefinitions="Auto,*">
+              <StackPanel Grid.Row="0"
+                          Orientation="Horizontal"
+                          Margin="8,2,0,2"
+                          IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.IsShown, Mode=OneWay}">
+                <v:LoadingIcon Width="14" Height="14" IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.IsLoading, Mode=OneWay}"/>
+                <StackPanel Orientation="Horizontal" IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.IsReady, Mode=OneWay}">
+                  <TextBlock Text="{DynamicResource Text.Histories.Selected.Lines}"
+                             Foreground="{DynamicResource Brush.FG2}"
+                             VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.TotalLines, Mode=OneWay}"
+                             Margin="4,0,0,0"
+                             FontWeight="Bold"
+                             Foreground="{DynamicResource Brush.FG2}"
+                             VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.AddedLines, Mode=OneWay, StringFormat=+{0}}"
+                             Margin="8,0,0,0"
+                             Foreground="Green"
+                             VerticalAlignment="Center"
+                             IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.AddedLines, Converter={x:Static c:IntConverters.IsGreaterThanZero}}"/>
+                  <TextBlock Text="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.DeletedLines, Mode=OneWay, StringFormat=-{0}}"
+                             Margin="8,0,0,0"
+                             Foreground="Red"
+                             VerticalAlignment="Center"
+                             IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.DeletedLines, Converter={x:Static c:IntConverters.IsGreaterThanZero}}"/>
+                </StackPanel>
+              </StackPanel>
+
+              <TabControl Grid.Row="1" SelectedIndex="1" Padding="0">
               <TabItem IsEnabled="False">
                 <TabItem.Header>
                   <TextBlock Classes="tab_header" Text="{DynamicResource Text.CommitDetail.Info}"/>
@@ -377,7 +405,8 @@
                   <TextBlock Classes="tab_header" Text="{DynamicResource Text.CommitDetail.Files}"/>
                 </TabItem.Header>
               </TabItem>
-            </TabControl>
+              </TabControl>
+            </Grid>
           </DataTemplate>
 
           <DataTemplate DataType="m:Count">
@@ -403,6 +432,30 @@
                              FontSize="24" FontWeight="Bold"
                              Foreground="{DynamicResource Brush.FG2}"
                              Text="{Binding Value, Converter={x:Static c:StringConverters.FormatByResourceKey}, ConverterParameter='Histories.Selected'}"/>
+
+                  <StackPanel Orientation="Horizontal"
+                              HorizontalAlignment="Center"
+                              IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.IsReady, Mode=OneWay}">
+                    <TextBlock Text="{DynamicResource Text.Histories.Selected.Lines}"
+                               Foreground="{DynamicResource Brush.FG2}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.TotalLines, Mode=OneWay}"
+                               Margin="4,0,0,0"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource Brush.FG2}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock Text="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.AddedLines, Mode=OneWay, StringFormat=+{0}}"
+                               Margin="8,0,0,0"
+                               Foreground="Green"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.AddedLines, Converter={x:Static c:IntConverters.IsGreaterThanZero}}"/>
+                    <TextBlock Text="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.DeletedLines, Mode=OneWay, StringFormat=-{0}}"
+                               Margin="8,0,0,0"
+                               Foreground="Red"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.DeletedLines, Converter={x:Static c:IntConverters.IsGreaterThanZero}}"/>
+                  </StackPanel>
+                  <v:LoadingIcon Width="18" Height="18" Margin="0,8,0,0" IsVisible="{Binding $parent[v:Histories].((vm:Histories)DataContext).SelectionStats.IsLoading, Mode=OneWay}"/>
                 </StackPanel>
               </TabItem>
 
