@@ -10,5 +10,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "sourcegit-cli"
+version = "0.1.0"
+dependencies = [
+ "sourcegit-core",
+]
+
+[[package]]
 name = "sourcegit-core"
 version = "0.1.0"

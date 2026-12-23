@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "crates/sourcegit-cli",
     "crates/sourcegit-core",
     "crates/sourcegit-bench",
 ]

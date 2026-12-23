@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using SourceGit.Native;
 
@@ -84,6 +85,31 @@ internal sealed class TestRepo : IDisposable
             throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({process.ExitCode}): {stderr.Trim()}");
 
         return stdout.TrimEnd('\r', '\n');
+    }
+
+    public byte[] GitBytes(params string[] args)
+    {
+        using var process = new Process();
+        process.StartInfo.FileName = _gitExecutable;
+        process.StartInfo.WorkingDirectory = Path;
+        process.StartInfo.UseShellExecute = false;
+        process.StartInfo.CreateNoWindow = true;
+        process.StartInfo.RedirectStandardOutput = true;
+        process.StartInfo.RedirectStandardError = true;
+        foreach (var arg in args)
+            process.StartInfo.ArgumentList.Add(arg);
+
+        process.Start();
+        using var output = new MemoryStream();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        process.StandardOutput.BaseStream.CopyTo(output);
+        var stderr = stderrTask.GetAwaiter().GetResult();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({process.ExitCode}): {stderr.Trim()}");
+
+        return output.ToArray();
     }
 
     public void Write(string relativePath, string content)

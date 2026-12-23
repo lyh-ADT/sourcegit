@@ -37,7 +37,7 @@ They cover combining staged/unstaged statuses, changelist assignment/move/rename
 
 ### Rust core prototype
 
-The experimental, UI-independent Rust prototype lives in `rust/` and currently mirrors the status porcelain-v2 parser, unified diff parser, partial-file builder and commit numstat parser. It is not wired into the Avalonia application yet; the crates are meant for parity tests and benchmarks before any FFI/sidecar integration. Run `cargo test --workspace` from `rust/` to test it and `cargo run -p sourcegit-bench --release` to benchmark the parsers.
+The experimental, UI-independent Rust prototype lives in `rust/` and currently mirrors the status porcelain-v2 parser, unified diff parser, partial-file builder and commit numstat parser. It is not wired into the Avalonia application yet; the crates are meant for parity tests and benchmarks before any FFI/sidecar integration. Run `cargo test --workspace` from `rust/` to test it and `cargo run -p sourcegit-bench --release` to benchmark the parsers. `cargo run -p sourcegit-cli -- <command>` exposes the parsers/partial builder over stdin/stdout; C# differential tests invoke that CLI and compare against the existing implementations.
 
 ### Safety and rollback
 
