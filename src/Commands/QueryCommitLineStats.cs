@@ -57,6 +57,13 @@ namespace SourceGit.Commands
             if (!rs.IsSuccess)
                 throw new InvalidOperationException(rs.StdErr);
 
+            if (RustSidecar.IsEnabled)
+            {
+                var parsed = await RustSidecar.TryParseNumstatAsync(Encoding.UTF8.GetBytes(rs.StdOut), CancellationToken).ConfigureAwait(false);
+                if (parsed != null)
+                    return parsed;
+            }
+
             return Parse(rs.StdOut);
         }
 

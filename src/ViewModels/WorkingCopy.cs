@@ -1038,7 +1038,8 @@ namespace SourceGit.ViewModels
                     return plan;
                 }
 
-                var latest = await new Commands.Diff(_repo.FullPath, Models.DiffOption.Combined(change), 0, false, false)
+                var diffCommand = new Commands.Diff(_repo.FullPath, Models.DiffOption.Combined(change), 0, false, false);
+                var latest = await diffCommand
                     .ReadAsync()
                     .ConfigureAwait(false);
                 var diff = latest?.TextDiff;
@@ -1105,6 +1106,17 @@ namespace SourceGit.ViewModels
                 }
 
                 var target = Models.PartialChangeBuilder.Build(oldContent, diff, state.ExcludedAdditions, state.ExcludedDeletions);
+                if (Commands.RustSidecar.IsEnabled && diffCommand.RawOutput != null)
+                {
+                    var rustTarget = await Commands.RustSidecar.TryBuildPartialAsync(
+                        oldContent,
+                        diffCommand.RawOutput,
+                        state.ExcludedAdditions,
+                        state.ExcludedDeletions).ConfigureAwait(false);
+                    if (rustTarget != null)
+                        target = rustTarget;
+                }
+
                 var worktreeFile = Path.Combine(_repo.FullPath, change.Path);
                 if (change.WorkTree == Models.ChangeState.Deleted)
                 {

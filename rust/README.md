@@ -17,3 +17,20 @@ cargo run -p sourcegit-bench --release
 The Rust tests mirror the existing C# coverage for hunk/line selection, CRLF, missing final newlines, pure insertion/deletion hunks, renames, porcelain-v2 status records, and numstat totals.
 
 The C# test suite includes `RustCoreDifferentialTests`, which runs the CLI on real git output and compares the results with `QueryLocalChanges`, `Commands.Diff`, `PartialChangeBuilder`, and `QueryCommitLineStats`. If the CLI has not been built the tests are skipped locally; CI sets `SOURCEGIT_REQUIRE_RUST_CLI=1` and fails rather than skipping.
+
+## Opt-in C# sidecar
+
+The Avalonia application has an opt-in bridge for the first three operations:
+
+- status parsing in `QueryLocalChanges`;
+- numstat parsing in `QueryCommitLineStats`;
+- partial-file generation in `WorkingCopy`'s commit planner.
+
+Enable it with:
+
+```sh
+export SOURCEGIT_RUST_SIDECAR=1
+export SOURCEGIT_RUST_CLI=/path/to/sourcegit-cli
+```
+
+If the CLI is unavailable or returns an error, the C# implementation is used as fallback. The diff parser itself is still C# because the Rust prototype does not yet reproduce inline highlights/LFS/submodule handling; do not replace it until those are ported and differentially tested.

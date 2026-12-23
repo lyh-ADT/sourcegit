@@ -9,6 +9,108 @@ namespace SourceGit.Tests;
 public class RustCoreDifferentialTests
 {
     [Fact]
+    public async Task SidecarIntegration_MatchesCSharpFallback()
+    {
+        using var repo = new TestRepo();
+        repo.Write("a.txt", "one\ntwo\n");
+        repo.CommitAll("root");
+        repo.Write("b.txt", "x\ny\n");
+        repo.CommitAll("add");
+        repo.Write("a.txt", "one\nTWO\n");
+
+        var cli = FindRustCli();
+        if (cli == null)
+            return;
+
+        var shas = repo.Git("rev-list", "--reverse", "HEAD")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var expectedStatus = await new QueryLocalChanges(repo.Path, true, true).GetResultAsync();
+        var expectedNumstat = await QueryCommitLineStats.RunAsync(repo.Path, shas);
+
+        var change = new Change { Path = "a.txt", WorkTree = ChangeState.Modified };
+        var diffResult = await new Diff(repo.Path, DiffOption.Combined(change), 0, false, false).ReadAsync();
+        Assert.NotNull(diffResult.TextDiff);
+        var oldBytes = Encoding.UTF8.GetBytes("one\ntwo\n");
+        var excludedAdditions = new HashSet<int> { 2 };
+        var excludedDeletions = new HashSet<int>();
+        var expectedPartial = PartialChangeBuilder.Build(
+            oldBytes,
+            diffResult.TextDiff,
+            excludedAdditions,
+            excludedDeletions);
+        var rawDiff = repo.GitBytes(
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--full-index",
+            "--patch",
+            "--unified=0",
+            "HEAD",
+            "--",
+            "a.txt");
+
+        var oldCli = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_CLI");
+        var oldSidecar = Environment.GetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR");
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", cli);
+        Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", "1");
+        try
+        {
+            Assert.True(RustSidecar.IsEnabled);
+
+            var actualStatus = await new QueryLocalChanges(repo.Path, true, true).GetResultAsync();
+            var expectedChanges = expectedStatus
+                .Select(changeItem => (
+                    Index: changeItem.Index.ToString(),
+                    WorkTree: changeItem.WorkTree.ToString(),
+                    Conflict: changeItem.ConflictReason.ToString(),
+                    Path: changeItem.Path,
+                    OriginalPath: changeItem.OriginalPath))
+                .OrderBy(changeItem => changeItem.Path, StringComparer.Ordinal)
+                .ToList();
+            var actualChanges = actualStatus
+                .Select(changeItem => (
+                    Index: changeItem.Index.ToString(),
+                    WorkTree: changeItem.WorkTree.ToString(),
+                    Conflict: changeItem.ConflictReason.ToString(),
+                    Path: changeItem.Path,
+                    OriginalPath: changeItem.OriginalPath))
+                .OrderBy(changeItem => changeItem.Path, StringComparer.Ordinal)
+                .ToList();
+            Assert.Equal(expectedChanges, actualChanges);
+
+            var actualNumstat = await QueryCommitLineStats.RunAsync(repo.Path, shas);
+            Assert.Equal(expectedNumstat.Count, actualNumstat.Count);
+            foreach (var sha in shas)
+            {
+                Assert.Equal(expectedNumstat[sha].AddedLines, actualNumstat[sha].AddedLines);
+                Assert.Equal(expectedNumstat[sha].DeletedLines, actualNumstat[sha].DeletedLines);
+            }
+
+            var sidecarPartial = await RustSidecar.TryBuildPartialAsync(
+                oldBytes,
+                rawDiff,
+                excludedAdditions,
+                excludedDeletions);
+            Assert.Equal(expectedPartial, sidecarPartial);
+
+            var diffCommand = new Diff(repo.Path, DiffOption.Combined(change), 0, false, false);
+            await diffCommand.ReadAsync();
+            Assert.NotNull(diffCommand.RawOutput);
+            var commandPartial = await RustSidecar.TryBuildPartialAsync(
+                oldBytes,
+                diffCommand.RawOutput,
+                excludedAdditions,
+                excludedDeletions);
+            Assert.Equal(expectedPartial, commandPartial);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_CLI", oldCli);
+            Environment.SetEnvironmentVariable("SOURCEGIT_RUST_SIDECAR", oldSidecar);
+        }
+    }
+
+    [Fact]
     public async Task StatusParser_MatchesCSharp()
     {
         using var repo = new TestRepo();

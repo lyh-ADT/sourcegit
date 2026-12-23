@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -60,33 +60,47 @@ namespace SourceGit.Commands
                 using var ms = new MemoryStream();
                 await proc.StandardOutput.BaseStream.CopyToAsync(ms, CancellationToken).ConfigureAwait(false);
 
-                if (!CancellationToken.IsCancellationRequested && ms.TryGetBuffer(out var buffer))
+                if (!CancellationToken.IsCancellationRequested)
                 {
-                    var start = buffer.Offset;
-                    var end = buffer.Offset + buffer.Count;
-                    var waitingOriginalPath = false;
-                    while (start < end)
+                    var parsedBySidecar = false;
+                    if (RustSidecar.IsEnabled)
                     {
-                        var lineEnd = Array.IndexOf(buffer.Array, (byte)'\0', start, end - start);
-                        var line = Encoding.UTF8.GetString(lineEnd < 0 ? buffer[start..] : buffer[start..lineEnd]);
-                        if (waitingOriginalPath)
+                        var sidecarChanges = await RustSidecar.TryParseStatusAsync(ms.ToArray(), CancellationToken).ConfigureAwait(false);
+                        if (!CancellationToken.IsCancellationRequested && sidecarChanges != null)
                         {
-                            if (outs.Count > 0)
-                                outs[^1].OriginalPath = line;
-
-                            waitingOriginalPath = false;
+                            outs.AddRange(sidecarChanges);
+                            parsedBySidecar = true;
                         }
-                        else if (line.Length >= 3)
+                    }
+
+                    if (!parsedBySidecar && !CancellationToken.IsCancellationRequested && ms.TryGetBuffer(out var buffer))
+                    {
+                        var start = buffer.Offset;
+                        var end = buffer.Offset + buffer.Count;
+                        var waitingOriginalPath = false;
+                        while (start < end)
                         {
-                            var change = ParseLine(line, out waitingOriginalPath);
-                            if (change != null)
-                                outs.Add(change);
+                            var lineEnd = Array.IndexOf(buffer.Array, (byte)'\0', start, end - start);
+                            var line = Encoding.UTF8.GetString(lineEnd < 0 ? buffer[start..] : buffer[start..lineEnd]);
+                            if (waitingOriginalPath)
+                            {
+                                if (outs.Count > 0)
+                                    outs[^1].OriginalPath = line;
+
+                                waitingOriginalPath = false;
+                            }
+                            else if (line.Length >= 3)
+                            {
+                                var change = ParseLine(line, out waitingOriginalPath);
+                                if (change != null)
+                                    outs.Add(change);
+                            }
+
+                            if (lineEnd < 0)
+                                break;
+
+                            start = lineEnd + 1;
                         }
-
-                        if (lineEnd < 0)
-                            break;
-
-                        start = lineEnd + 1;
                     }
                 }
 

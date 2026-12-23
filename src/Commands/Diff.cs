@@ -61,6 +61,8 @@ namespace SourceGit.Commands
             Args = builder.ToString();
         }
 
+        public byte[] RawOutput { get; private set; } = null;
+
         public async Task<Models.DiffResult> ReadAsync()
         {
             try
@@ -86,6 +88,9 @@ namespace SourceGit.Commands
                         break;
                     }
                 }
+
+                if (RustSidecar.IsEnabled)
+                    RawOutput = ms.ToArray();
 
                 if (ms.TryGetBuffer(out var buffer))
                 {
