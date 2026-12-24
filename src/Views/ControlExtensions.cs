@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 
 using Avalonia;
@@ -113,6 +113,21 @@ namespace SourceGit.Views
             }
 
             return null;
+        }
+
+        public static async Task<T> ShowModelessDialogAsync<T>(this Window dialog, Window owner, Func<T> getResult)
+        {
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            void OnClosed(object sender, EventArgs e)
+            {
+                dialog.Closed -= OnClosed;
+                completion.TrySetResult(getResult());
+            }
+
+            dialog.Closed += OnClosed;
+            dialog.Show(owner);
+            return await completion.Task;
         }
     }
 }

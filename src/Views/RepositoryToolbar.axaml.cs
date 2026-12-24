@@ -153,11 +153,11 @@ namespace SourceGit.Views
             }
         }
 
-        private async void OpenStatistics(object _, RoutedEventArgs e)
+        private void OpenStatistics(object _, RoutedEventArgs e)
         {
             if (DataContext is ViewModels.Repository repo)
             {
-                await this.ShowDialogAsync(new ViewModels.Statistics(repo.FullPath));
+                this.ShowWindow(new ViewModels.Statistics(repo.FullPath));
                 e.Handled = true;
             }
         }
@@ -408,9 +408,9 @@ namespace SourceGit.Views
                     locks.IsEnabled = repo.Remotes.Count > 0;
                     if (repo.Remotes.Count == 1)
                     {
-                        locks.Click += async (_, e) =>
+                        locks.Click += (_, e) =>
                         {
-                            await this.ShowDialogAsync(new ViewModels.LFSLocks(repo, repo.Remotes[0].Name));
+                            this.ShowWindow(new ViewModels.LFSLocks(repo, repo.Remotes[0].Name));
                             e.Handled = true;
                         };
                     }
@@ -421,9 +421,9 @@ namespace SourceGit.Views
                             var remoteName = remote.Name;
                             var lockRemote = new MenuItem();
                             lockRemote.Header = remoteName;
-                            lockRemote.Click += async (_, e) =>
+                            lockRemote.Click += (_, e) =>
                             {
-                                await this.ShowDialogAsync(new ViewModels.LFSLocks(repo, remoteName));
+                                this.ShowWindow(new ViewModels.LFSLocks(repo, remoteName));
                                 e.Handled = true;
                             };
                             locks.Items.Add(lockRemote);
@@ -504,11 +504,11 @@ namespace SourceGit.Views
             ev.Handled = true;
         }
 
-        private async void OpenGitLogs(object sender, RoutedEventArgs e)
+        private void OpenGitLogs(object sender, RoutedEventArgs e)
         {
             if (DataContext is ViewModels.Repository repo)
             {
-                await this.ShowDialogAsync(new ViewModels.ViewLogs(repo));
+                this.ShowWindow(new ViewModels.ViewLogs(repo));
                 e.Handled = true;
             }
         }

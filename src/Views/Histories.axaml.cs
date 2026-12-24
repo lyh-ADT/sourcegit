@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -411,7 +411,7 @@ namespace SourceGit.Views
                 var dialog = new GotoRevisionSelector();
                 dialog.RevisionList.ItemsSource = parents;
 
-                var c = await dialog.ShowDialog<Models.Commit>(owner);
+                var c = await dialog.ShowModelessDialogAsync(owner, () => dialog.Result);
                 if (c != null)
                     vm.NavigateTo(c.SHA);
             }
@@ -454,7 +454,7 @@ namespace SourceGit.Views
                 var dialog = new GotoRevisionSelector();
                 dialog.RevisionList.ItemsSource = children;
 
-                var c = await dialog.ShowDialog<Models.Commit>(owner);
+                var c = await dialog.ShowModelessDialogAsync(owner, () => dialog.Result);
                 if (c != null)
                     vm.NavigateTo(c.SHA);
             }
@@ -1252,9 +1252,9 @@ namespace SourceGit.Views
                     {
                         var manually = new MenuItem();
                         manually.Header = App.Text("CommitCM.InteractiveRebase.Manually", current.Name, target);
-                        manually.Click += async (_, e) =>
+                        manually.Click += (_, e) =>
                         {
-                            await this.ShowDialogAsync(new ViewModels.InteractiveRebase(repo, commit));
+                            this.ShowWindow(new ViewModels.InteractiveRebase(repo, commit));
                             e.Handled = true;
                         };
 
@@ -1321,9 +1321,9 @@ namespace SourceGit.Views
                     var interactiveRebase = new MenuItem();
                     interactiveRebase.Header = App.Text("CommitCM.InteractiveRebase.Manually", current.Name, target);
                     interactiveRebase.Icon = this.CreateMenuIcon("Icons.InteractiveRebase");
-                    interactiveRebase.Click += async (_, e) =>
+                    interactiveRebase.Click += (_, e) =>
                     {
-                        await this.ShowDialogAsync(new ViewModels.InteractiveRebase(repo, commit));
+                        this.ShowWindow(new ViewModels.InteractiveRebase(repo, commit));
                         e.Handled = true;
                     };
 
@@ -1985,7 +1985,7 @@ namespace SourceGit.Views
             if (on == null)
                 repo.SendNotification($"Commit '{start}' is not a valid revision for `git rebase -i`!", true);
             else
-                await this.ShowDialogAsync(new ViewModels.InteractiveRebase(repo, on, prefill));
+                this.ShowWindow(new ViewModels.InteractiveRebase(repo, on, prefill));
         }
 
         private Models.Branch _currentBranch = null;

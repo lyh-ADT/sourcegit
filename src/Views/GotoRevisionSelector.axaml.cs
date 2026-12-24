@@ -6,6 +6,8 @@ namespace SourceGit.Views
 {
     public partial class GotoRevisionSelector : ChromelessWindow
     {
+        public Models.Commit Result { get; private set; } = null;
+
         public GotoRevisionSelector()
         {
             CloseOnESC = true;
@@ -26,6 +28,7 @@ namespace SourceGit.Views
             if (sender is not ListBox { SelectedItem: Models.Commit commit })
                 return;
 
+            Result = commit;
             Close(commit);
             e.Handled = true;
         }
@@ -35,9 +38,9 @@ namespace SourceGit.Views
             if (sender is not Control { DataContext: Models.Commit commit })
                 return;
 
+            Result = commit;
             Close(commit);
             e.Handled = true;
         }
     }
 }
-

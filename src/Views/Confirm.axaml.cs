@@ -4,6 +4,8 @@ namespace SourceGit.Views
 {
     public partial class Confirm : ChromelessWindow
     {
+        public bool Result { get; private set; } = false;
+
         public Confirm()
         {
             InitializeComponent();
@@ -28,11 +30,13 @@ namespace SourceGit.Views
 
         private void Sure(object _1, RoutedEventArgs _2)
         {
+            Result = true;
             Close(true);
         }
 
         private void CloseWindow(object _1, RoutedEventArgs _2)
         {
+            Result = false;
             Close(false);
         }
     }

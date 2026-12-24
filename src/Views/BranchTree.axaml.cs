@@ -902,7 +902,7 @@ namespace SourceGit.Views
                     interactiveRebase.Click += async (_, e) =>
                     {
                         var commit = await new Commands.QuerySingleCommit(repo.FullPath, branch.Head).GetResultAsync();
-                        await this.ShowDialogAsync(new ViewModels.InteractiveRebase(repo, commit));
+                        this.ShowWindow(new ViewModels.InteractiveRebase(repo, commit));
                         e.Handled = true;
                     };
 
@@ -1304,7 +1304,7 @@ namespace SourceGit.Views
                 interactiveRebase.Click += async (_, e) =>
                 {
                     var commit = await new Commands.QuerySingleCommit(repo.FullPath, branch.Head).GetResultAsync();
-                    await this.ShowDialogAsync(new ViewModels.InteractiveRebase(repo, commit));
+                    this.ShowWindow(new ViewModels.InteractiveRebase(repo, commit));
                     e.Handled = true;
                 };
 

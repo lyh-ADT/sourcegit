@@ -25,7 +25,7 @@ namespace SourceGit.Views
                 DataContext = new ViewModels.PushToNewBranch(push.SelectedRemote.Name)
             };
 
-            var name = await dialog.ShowDialog<string>(launcher);
+            var name = await dialog.ShowModelessDialogAsync(launcher, () => dialog.Result);
             if (!string.IsNullOrEmpty(name))
                 push.PushToNewBranch(name);
         }

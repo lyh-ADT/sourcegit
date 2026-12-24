@@ -14,6 +14,7 @@ using Avalonia.Media.Fonts;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using SourceGit.Views;
 
 namespace SourceGit
 {
@@ -80,7 +81,7 @@ namespace SourceGit
             {
                 var confirm = new Views.Confirm();
                 confirm.SetData(message, buttonType);
-                return await confirm.ShowDialog<bool>(owner);
+                return await confirm.ShowModelessDialogAsync(owner, () => confirm.Result);
             }
 
             return false;
@@ -94,7 +95,7 @@ namespace SourceGit
                 confirm.TxtMessage.Text = Text(hasLocalChanges ? "ConfirmEmptyCommit.WithLocalChanges" : "ConfirmEmptyCommit.NoLocalChanges");
                 confirm.BtnStageAllAndCommit.IsVisible = hasLocalChanges;
                 confirm.BtnStageSelectedAndCommit.IsVisible = hasSelectedUnstaged;
-                return await confirm.ShowDialog<Models.ConfirmEmptyCommitResult>(owner);
+                return await confirm.ShowModelessDialogAsync(owner, () => confirm.Result);
             }
 
             return Models.ConfirmEmptyCommitResult.Cancel;

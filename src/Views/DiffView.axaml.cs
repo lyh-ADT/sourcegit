@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -99,11 +99,11 @@ namespace SourceGit.Views
             }
         }
 
-        private async void OnOpenBinaryFileViewer(object sender, RoutedEventArgs e)
+        private void OnOpenBinaryFileViewer(object sender, RoutedEventArgs e)
         {
             if (sender is Button { DataContext: Models.BinaryDiff diff } && diff.NewSize > 0)
             {
-                await this.ShowDialogAsync(new ViewModels.BinaryFileViewer(diff.Repository, diff.FilePath, diff.NewRevision));
+                this.ShowWindow(new ViewModels.BinaryFileViewer(diff.Repository, diff.FilePath, diff.NewRevision));
                 e.Handled = true;
             }
         }

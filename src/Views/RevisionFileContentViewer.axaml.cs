@@ -174,12 +174,12 @@ namespace SourceGit.Views
                 e.Handled = true;
         }
 
-        private async void OnOpenBinaryFileViewer(object sender, RoutedEventArgs e)
+        private void OnOpenBinaryFileViewer(object sender, RoutedEventArgs e)
         {
             if (sender is not Control { DataContext: Models.RevisionBinaryFile vm })
                 return;
 
-            await this.ShowDialogAsync(new ViewModels.BinaryFileViewer(vm.Repository, vm.File, vm.Revision));
+            this.ShowWindow(new ViewModels.BinaryFileViewer(vm.Repository, vm.File, vm.Revision));
             e.Handled = true;
         }
 

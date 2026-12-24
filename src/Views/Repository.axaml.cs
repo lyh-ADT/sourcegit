@@ -92,11 +92,11 @@ namespace SourceGit.Views
             UpdateLeftSidebarLayout();
         }
 
-        private async void OnOpenConfigure(object sender, RoutedEventArgs e)
+        private void OnOpenConfigure(object sender, RoutedEventArgs e)
         {
             if (DataContext is ViewModels.Repository repo)
             {
-                await this.ShowDialogAsync(new ViewModels.RepositoryConfigure(repo));
+                this.ShowWindow(new ViewModels.RepositoryConfigure(repo));
                 e.Handled = true;
             }
         }

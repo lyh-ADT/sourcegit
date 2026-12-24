@@ -5,6 +5,8 @@ namespace SourceGit.Views
 {
     public partial class PushToNewBranch : ChromelessWindow
     {
+        public string Result { get; private set; } = string.Empty;
+
         public PushToNewBranch()
         {
             CloseOnESC = true;
@@ -20,11 +22,15 @@ namespace SourceGit.Views
         private void OnSure(object _1, RoutedEventArgs _2)
         {
             if (DataContext is ViewModels.PushToNewBranch { HasErrors: false } vm && vm.Check())
+            {
+                Result = vm.BranchName;
                 Close(vm.BranchName);
+            }
         }
 
         private void OnCancel(object _1, RoutedEventArgs _2)
         {
+            Result = string.Empty;
             Close(string.Empty);
         }
     }

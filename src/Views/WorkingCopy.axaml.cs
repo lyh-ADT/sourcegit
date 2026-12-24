@@ -30,11 +30,11 @@ namespace SourceGit.Views
                 layout.WorkingCopyLeftWidth = new GridLength(leftWidth, GridUnitType.Pixel);
         }
 
-        private async void OnOpenAssumeUnchanged(object sender, RoutedEventArgs e)
+        private void OnOpenAssumeUnchanged(object sender, RoutedEventArgs e)
         {
             var repoView = this.FindAncestorOfType<Repository>();
             if (repoView is { DataContext: ViewModels.Repository repo })
-                await this.ShowDialogAsync(new ViewModels.AssumeUnchangedManager(repo));
+                this.ShowWindow(new ViewModels.AssumeUnchangedManager(repo));
 
             e.Handled = true;
         }
