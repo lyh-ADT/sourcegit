@@ -56,7 +56,7 @@ namespace SourceGit.ViewModels
             }
         }
 
-        public bool IsShown => _count > 1 && (_isLoading || _isReady);
+        public bool IsShown => _count > 0 && (_isLoading || _isReady);
 
         public void Reset()
         {

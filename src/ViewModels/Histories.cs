@@ -583,7 +583,7 @@ namespace SourceGit.ViewModels
                 _selectionStatsCancellation = null;
             }
 
-            if (_selectedCommits.Count < 2)
+            if (_selectedCommits.Count == 0)
             {
                 SelectionStats.Reset();
                 return;

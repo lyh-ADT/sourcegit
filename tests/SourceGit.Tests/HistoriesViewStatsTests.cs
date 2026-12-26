@@ -57,6 +57,30 @@ public class HistoriesViewStatsTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task SingleCommitSelection_ShowsLineTotals()
+    {
+        using var repo = CreateRepo(out var commits);
+        var model = new Repository(false, repo.Path, repo.GitDir);
+        var histories = new Histories(model)
+        {
+            Commits = commits,
+            SelectedCommits = [commits[^1]],
+        };
+
+        await WaitForAsync(() => histories.SelectionStats.IsReady);
+        Assert.Equal(2, histories.SelectionStats.TotalLines);
+
+        var view = new SourceGit.Views.Histories { DataContext = histories };
+        var window = new Window { Width = 1280, Height = 720, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var texts = view.GetVisualDescendants().OfType<TextBlock>().Select(block => block.Text).ToList();
+        Assert.Contains(SourceGit.App.Text("Histories.Selected.Lines"), texts);
+        window.Close();
+    }
+
     private static TestRepo CreateRepo(out List<Commit> commits)
     {
         var repo = new TestRepo();
